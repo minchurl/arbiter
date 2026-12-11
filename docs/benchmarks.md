@@ -79,10 +79,11 @@ python3 experiments/microbenchmark/run.py original
 python3 experiments/microbenchmark/run.py modified
 ```
 
-The original defaults to a 0, 10, ..., 100% ballast CXL sweep; modified defaults
-to 0/50% with historical page interleaving. Both use one attempt per condition,
-30 seconds, 16 entries and 32 workers. Change entry count with `--entries`, or
-inspect the commands with `--dry-run`. Each invocation writes one JSON file
+Both variants default to a 0, 10, ..., 100% ballast CXL sweep using the same
+512-page (2 MiB) weighted placement windows. They use one attempt per condition,
+30 seconds, 16 entries and 32 workers. Use `--stripe-pages 0 --percent 0 50`
+for the earlier page-interleaved comparison. Change entry count with `--entries`,
+or inspect the commands with `--dry-run`. Each invocation writes one JSON file
 under `experiments/microbenchmark/build/runs/`.
 
 This explicitly places the table and ballast; it does not exercise automatic

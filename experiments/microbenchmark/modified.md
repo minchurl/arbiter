@@ -1,9 +1,27 @@
-# modified — 동기화를 수정했던 이전 실험
+# modified — 수정된 워커의 설정·결과
 
 [코드: modified.cpp](modified.cpp) · [실측 원자료: modified.json](results/modified.json) · [이번 original 실험](original.md)
 
-**ballast를 50% CXL에 두었을 때 +19.02%가 나온 것은 이 버전이다.**
-이전에 측정했던 수정 코드를 `modified.cpp`로 옮겼다. 이번 정리에서 워커 동작은 바꾸지 않았다.
+`modified.cpp`는 이전에 동기화·entry 크기·epoch 갱신을 수정했던 버전이다.
+과거 **+19.02%는 이 버전의 페이지 교대 배치 실험**에서 나왔다.
+이번 0~100% 측정에는 original과 같은 2 MiB 구간 배치를 연결했다.
+
+## 이번 0~100% 결과
+
+**50%에서 66.982 Mops/s로 가장 높게 관측됐으며, 0%의 56.122 대비 +19.35%였다.**
+original과 나란히 놓은 11개 조건 전체 표는 [original 비교표](original.md)에 있다.
+0~70%에서는 original의 절대 처리량이 높았고, 80~100%에서는 modified가 15.81~26.51% 높았다.
+modified 자체는 80%부터 0%보다 느려졌지만, 이 구간의 original보다 감소 폭이 작았다.
+
+이번 설정은 **32 workers, 16 entries, 8 GiB ballast, read 50%, noise=0, 각 30초**,
+CPU/local node 0·CXL node 2·table CXL 고정이다. 배치는 original과 동일한 512-page(2 MiB) 구간 방식이다.
+0→100% 순서로 각 1회씩 총 11회 실행했고 재시도는 없었다.
+동시 CPU 부하가 기록된 조건은 없었고 실제 CXL 페이지 수는 목표의 1페이지 이내였다.
+original은 보존된 기존 결과를 사용했으므로 두 버전은 서로 다른 시각에 측정했다.
+조건당 1회 관측으로 최적 비율이나 반복 측정의 유의성을 확정하지 않는다.
+
+아래 과거 +19.02%는 **페이지 교대 배치·5회 평균**이고, 이번 +19.35%는 **2 MiB 구간 배치·1회 결과**다.
+서로 다른 실험으로 보관하며 합산하지 않는다.
 
 ## original과 다른 점
 
@@ -15,9 +33,31 @@
 | epoch 갱신 | `fetch_add` | 측정 빌드에서 `store` |
 | 할당 연결 | 외부 래퍼 `micro_new_site` → `arbiter_new_site` | 초기화 함수에서 `arbiter_new_site` 직접 호출 |
 | ballast 설정 | 실행 스크립트가 환경변수 전달 | 실행 스크립트가 CLI 옵션 전달 |
+| read 비율 임계값 | `uint32_t` | `uint64_t` — 100% 설정의 넘침 수정; 이번 50%에는 차이 없음 |
+| 쓰기 횟수 집계 | 없음 | 워커에서 `writes`를 집계하고 측정 후 버전 합과 비교 |
+| 결과 출력·입력 처리 | 원본 처리 | 시간 소수점 6자리, 입력 범위 검사, 측정 후 페이지 위치 출력 |
 
 `build.py`는 modified를 `ARBITER_MICRO_ENTRY_BYTES=64`, `ARBITER_MICRO_EPOCH_STORE=1`로 빌드한다.
+16 entries의 table은 original에서 512 B, modified에서 1,024 B다.
+64 B entry는 인접 entry끼리 같은 64 B 캐시라인을 공유하는 것을 없앤다.
+
+워커에서 바뀐 동작은 다음과 같다.
+
+- **읽기:** original은 `status → value → status`를 한 번 읽고 버전이 달라지면 누적값을 조정한다.
+  modified는 `__atomic_load_n`으로 읽고, 잠금이 풀리고 전후 버전이 같아질 때까지 재시도한 값만 누적한다.
+- **쓰기:** original의 CAS는 이미 잠긴 값을 읽었을 때 `CAS(locked, locked)`도 성공할 수 있다.
+  modified는 잠금 비트가 없는 상태에서만 `__atomic_compare_exchange_n`을 시도하고,
+  `value`와 증가한 `status`를 release store로 공개한다. 잠금 대기에는 `pause`를 사용한다.
+- **Epoch:** original의 매 연산 `fetch_add(1)`을 modified에서는 `store(ops + k + 1)`로 바꿨다.
+  각 워커만 자신의 카운터를 쓰므로 진행량을 게시하면서 원자적 read-modify-write 비용을 줄인다.
+
+추가로 noise 스레드의 접근도 atomic으로 바꿨지만, 이번 실험은 noise=0이므로 실행하지 않는다.
+이 변경들은 처리량뿐 아니라 한 연산이 수행하는 일도 바꾼다.
 따라서 두 버전의 처리량 차이 전체를 atomic load 하나의 영향으로 해석할 수 없다.
+
+이번 측정을 위해 이전 modified에 새로 추가한 코드는 **`--stripe-pages` 옵션의 파싱과 도움말**뿐이다.
+공용 배치 런타임은 original이 사용한 것과 같으며, 수정 전후 워커 소스와 정규화한 명령어가 일치한다.
+`original.cpp`는 변경하지 않았다.
 
 ## 이전 실측 결과
 
@@ -37,7 +77,7 @@ entry 개수와 ballast의 CXL 비율을 아래처럼 바꿨다.
 
 50% 배치는 `MPOL_INTERLEAVE`로 **4 KiB 페이지를 local/CXL에 교대로 배정**한다.
 확률적으로 배열 전체를 한쪽에 배정하는 방식이 아니다. 0%는 ballast 전체 local, 100%는 전체 CXL이다.
-이번 original의 10% 간격 실험에 사용한 2 MiB 구간 배치와 구별해야 한다.
+이번 두 버전의 10% 간격 실험에 사용한 2 MiB 구간 배치와 구별해야 한다.
 
 관측 결과는 **작은 table(16 entries)과 ballast 50%라는 조합에서 개선됐다**는 것이다.
 ballast를 모두 CXL로 보내거나 256 entries로 늘린 경우에는 오히려 느려졌다.
@@ -48,21 +88,25 @@ ballast를 모두 CXL로 보내거나 256 entries로 늘린 경우에는 오히�
 저장소 루트에서 실행한다. 공용 의존성과 파일 구성은 [original 문서](original.md#실행)를 참고한다.
 
 ```sh
-python3 experiments/microbenchmark/build.py
+python3 experiments/microbenchmark/build.py modified
 python3 experiments/microbenchmark/run.py modified
 ```
 
-현재 기본값은 **0% / 50% 각각 30초·1회**, 자동 재시도 없음이다.
-표의 과거 결과는 당시의 반복 측정 결과이며, 이번 정리 과정에서 새로 측정하지 않았다.
-entry 개수와 비교 비율은 다음처럼 바꾼다.
+두 버전 모두 기본값은 **0, 10, …, 100% 각각 30초·1회**, 512-page 구간 배치다.
+자동 재시도는 없다. 원본 결과를 다시 돌리려면 같은 명령에서 버전만 `original`로 바꾼다.
+이번 비교에는 보존해 둔 original의 1회씩 측정값을 사용한다.
+
+과거의 페이지 교대 배치를 선택하려면 `--stripe-pages 0`을 명시한다.
+이 모드에서는 0/50/100%를 지원하며, 아래 명령도 기본적으로 조건당 1회씩만 실행한다.
 
 ```sh
-python3 experiments/microbenchmark/run.py modified --entries 256 --percent 0 50 --duration 20
-python3 experiments/microbenchmark/run.py modified --entries 16 --percent 0 100 --duration 20
+python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --percent 0 50
+python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --entries 256 --percent 0 50 --duration 20
+python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --entries 16 --percent 0 100 --duration 20
 ```
 
 과거와 같은 반복 횟수가 필요할 때만 명시적으로 `--rounds 5` 또는 `--rounds 3`을 추가한다.
-이 버전의 배치는 과거와 같은 0/50/100%를 지원한다. `--dry-run`은 설정만 출력한다.
-새 실행은 `build/runs/`에 JSON 한 개를 남긴다.
-기존 실측 원자료는 `results/modified.json`의 `confirmation`, `boundaries`에 나눠 담았다.
-각 원자료의 빌드 해시와 경로는 **당시 측정본**의 기록이며, 파일명 정리 후 새 빌드와는 구분된다.
+`--dry-run`은 설정만 출력한다. 새 실행은 `build/runs/`에 JSON 한 개를 남긴다.
+실측 원자료는 `results/modified.json`에 묶었다: `sweep`은 이번 11회,
+`confirmation`·`boundaries`는 과거 22회다. 명령·설정·로그·호스트 상태를 함께 보존했다.
+각 실험의 빌드 해시와 경로는 당시 측정본의 기록이다.

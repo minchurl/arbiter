@@ -168,14 +168,15 @@ def command_for(binary, config, percent):
                            MICRO_CHECK_PAGES_AFTER='1', MICRO_PLACEMENT_STRIPE_PAGES=str(config['stripe_pages']))
     else:
         command += ['--local-node', str(config['local_node']), '--cxl-node', str(config['cxl_node']),
-                    '--table-node', str(config['table_node']), '--ballast-cxl-percent', str(percent), '--check-pages-after']
+                    '--table-node', str(config['table_node']), '--ballast-cxl-percent', str(percent),
+                    '--stripe-pages', str(config['stripe_pages']), '--check-pages-after']
     return command, environment
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument('variant', choices=['original', 'modified'])
-    p.add_argument('--percent', type=int, nargs='+', help='original: 0 10 ... 100; modified: 0 50')
+    p.add_argument('--percent', type=int, nargs='+', help='Both variants: 0 10 ... 100')
     p.add_argument('--rounds', type=int, default=1, help='Attempts per percentage; no automatic retries')
     p.add_argument('--duration', type=int, default=30, help='Timed seconds per attempt')
     p.add_argument('--entries', type=int, default=16)
@@ -186,7 +187,7 @@ def main():
     p.add_argument('--local-node', type=int, default=0)
     p.add_argument('--cxl-node', type=int, default=2)
     p.add_argument('--table-node', type=int, default=2)
-    p.add_argument('--stripe-pages', type=int, help='original: 512; modified: 0 (historical interleave)')
+    p.add_argument('--stripe-pages', type=int, default=512, help='Weighted window size; 0 selects historical page interleave')
     p.add_argument('--quiet-seconds', type=int, default=5)
     p.add_argument('--max-foreign-cpu-cores', type=float, default=1.0)
     p.add_argument('--build-dir', type=Path, default=BASE / 'build')
@@ -195,9 +196,7 @@ def main():
     args = p.parse_args()
     config = {k: v for k, v in vars(args).items() if k not in ('build_dir', 'output', 'dry_run')}
     if config['percent'] is None:
-        config['percent'] = list(range(0, 101, 10)) if args.variant == 'original' else [0, 50]
-    if config['stripe_pages'] is None:
-        config['stripe_pages'] = 512 if args.variant == 'original' else 0
+        config['percent'] = list(range(0, 101, 10))
     if args.rounds < 1 or args.duration < 1 or args.entries < 1 or args.ballast_mib < 1:
         p.error('rounds, duration, entries and ballast-mib must be positive')
     if not 1 <= args.workers <= 256 or not 0 <= args.read_percent <= 100:
@@ -207,8 +206,8 @@ def main():
     if not 0 <= args.quiet_seconds <= 60 or not args.max_foreign_cpu_cores > 0:
         p.error('quiet-seconds must be 0..60 and max-foreign-cpu-cores positive')
     stripe, percentages = config['stripe_pages'], config['percent']
-    if (stripe != 0 and not 16 <= stripe <= 4096) or (args.variant == 'modified' and stripe != 0):
-        p.error('original stripe-pages: 0 or 16..4096; modified: 0 only')
+    if stripe != 0 and not 16 <= stripe <= 4096:
+        p.error('stripe-pages must be 0 or 16..4096')
     if len(set(percentages)) != len(percentages) or any(not 0 <= n <= 100 for n in percentages):
         p.error('Percentages must be unique integers in 0..100')
     if not stripe and not set(percentages) <= {0, 50, 100}:

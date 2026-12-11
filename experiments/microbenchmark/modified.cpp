@@ -283,7 +283,8 @@ static void usage(const char* prog) {
         "  --ballast-mb N  large region for random reads in MB (default 0)\n"
         "  --read-pct N    read percentage (default 50)\n"
         "  --local-node N / --cxl-node N / --table-node N (defaults 0/2/2)\n"
-        "  --ballast-cxl-percent N   0 | 50 (page interleave) | 100\n"
+        "  --ballast-cxl-percent N   0..100 with stripes; otherwise 0 | 50 | 100\n"
+        "  --stripe-pages N         0: page interleave (default); 16..4096: weighted windows\n"
         "  --ballast-cxl-cap-mib N   optional CXL backing budget in MiB\n"
         "  --verify-pages          full before/after page query; diagnostic only\n"
         "  --check-pages-after     full page query after the measurement window\n",
@@ -326,6 +327,7 @@ int main(int argc, char** argv) {
         else if (a == "--cxl-node") placement.cxl_node = parse_int(next_arg());
         else if (a == "--table-node") placement.table_node = parse_int(next_arg());
         else if (a == "--ballast-cxl-percent") placement.ballast_percent = parse_int(next_arg());
+        else if (a == "--stripe-pages") placement.stripe_pages = parse_int(next_arg());
         else if (a == "--ballast-cxl-cap-mib") {
             size_t mib = parse_number(next_arg());
             if (mib > (UINT64_MAX >> 20)) return 1;
