@@ -1,0 +1,10 @@
+{
+  "description": "Independent boundary screens; do not pool with the primary confirmation.",
+  "cpu_node": 0, "local_node": 0, "cxl_node": 2, "table_node": 2,
+  "victims": 32, "ballast_mib": 8192, "read_percent": 50,
+  "quiet_seconds": 5, "max_foreign_cpu_cores": 1.0,
+  "cases": [
+    {"name": "h16-full", "table_size": 16, "seconds": 20, "rounds": 3, "ballast_percent": [0, 100]},
+    {"name": "h256", "table_size": 256, "seconds": 20, "rounds": 3, "ballast_percent": [0, 50]}
+  ]
+}

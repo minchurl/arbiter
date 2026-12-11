@@ -1,0 +1,25 @@
+[
+  {
+    "read_percent": 0,
+    "status": "pass"
+  },
+  {
+    "read_percent": 100,
+    "status": "pass"
+  },
+  {
+    "invalid_config": "bad-percent",
+    "returncode": 2,
+    "status": "pass"
+  },
+  {
+    "invalid_config": "zero-workers",
+    "returncode": 1,
+    "status": "pass"
+  },
+  {
+    "invalid_config": "same-nodes",
+    "returncode": 2,
+    "status": "pass"
+  }
+]

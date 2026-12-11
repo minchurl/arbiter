@@ -1,0 +1,16 @@
+arbiter-arena-site site=4 object_bytes=16384 allocations=1 frees=1 live=0 allocated_bytes=0 assigned_bytes=4194304
+arbiter-arena-site site=5 object_bytes=8589934592 allocations=1 frees=1 live=0 allocated_bytes=0 assigned_bytes=10739515392
+arbiter-placement-site site=5 local_node=0 target_node=2 target_percent=50 target_limit_bytes=18446744073709551615 target_assigned_bytes=5369757696
+arbiter-arena-summary node=2 allocator=jemalloc backing=demand slot_alignment=64 assigned_bytes=10743709696 allocations=2 frees=2 live=0 fallback_allocations=0
+arbiter-arena-residency resident_pages=24 resident_bytes=98304 majority_node=2 query_error_pages=0 mincore_error_batches=0 zero_pages=3 node0_pages=5 node2_pages=19
+experiment: local_node=0 cxl_node=2 table_node=2 ballast_cxl_percent=50 cap_bytes=18446744073709551615 verify_pages=0
+objects: table=0x7faa04000a00 table_bytes=16384 ballast=0x7fa783a00200 ballast_bytes=8589934592 epochs=0x55cebdbc3440 epochs_bytes=16384
+config: victims=32 noise=0(maint=0,spin=0) mode=none duration=20s
+  table_size=256 entries (0MB) ballast=8192MB read_pct=50
+layout: entry_bytes=64 epoch_store=1 table_alignment=0
+result: total_ops=2543847040 elapsed=20.000060s throughput=127.19 Mops/s per_victim=3.97 Mops/s checksum=0x51248ddd4bb48977
+validation: reads=1271932836 writes=1271914204 versions=1271914204 status=ok
+placement object=table nodes=2,2,2
+placement object=ballast nodes=0,0,0
+pages: phase=after object=table bytes=16384 pages=5 page_size=4096 local_pages=0 cxl_pages=5 order_hash=4f69323ed60bfe45
+pages: phase=after object=ballast bytes=8589934592 pages=2097153 page_size=4096 local_pages=1048577 cxl_pages=1048576 order_hash=623161809301b7df

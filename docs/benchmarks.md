@@ -66,6 +66,20 @@ Commands for the [2026-12-11 results](results.md) are in the raw archive.
 
 ## Coherence microbenchmark
 
+For the table-size / ballast-fraction reproduction, use the self-contained
+[microbenchmark experiment](../experiments/microbenchmark/README.md). It vendors
+the supplied original, corrected baseline, placement variant and historical
+jemalloc backend. Entry count and ballast 0/50/100% placement are runtime options:
+
+```sh
+python3 experiments/microbenchmark/build.py
+python3 experiments/microbenchmark/run.py --config experiments/microbenchmark/configs/confirm.json
+```
+
+This explicitly places the table and ballast; it does not exercise automatic
+compiler selection. The existing compiler-policy adapter below remains a
+separate comparison.
+
 The builder reads `~/microbench/coherence_noise.cpp`, or `MICROBENCH_DIR`, and
 applies [scripts/lib/micro/](../scripts/lib/micro/) adapters to a build copy. It requires
 `patch` and Python 3.9+.
