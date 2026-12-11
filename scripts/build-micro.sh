@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 OUT_DIR="${ARBITER_BENCH_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/micro}"
 micro="${MICROBENCH_DIR:-${HOME}/microbench}"
-adapters="${ROOT_DIR}/benchmark/btree-coherence"
+adapters="${ROOT_DIR}/scripts/micro"
 prefix="${LLVM_PREFIX:-/usr/lib/llvm-18}"
 if [[ -z "${LLVM_PREFIX:-}" && ! -x "${prefix}/bin/clang" && -x "${ROOT_DIR}/.tools/llvm-18.1.8/bin/clang" ]]; then
   prefix="${ROOT_DIR}/.tools/llvm-18.1.8"
