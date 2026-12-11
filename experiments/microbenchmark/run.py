@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run original or modified; one attempt per percentage, one JSON result file."""
+"""Run one of four programs; CXL ratios apply only to the *_cxl versions."""
 import argparse
 from datetime import datetime
 import hashlib
@@ -89,28 +89,35 @@ def single(log, prefix):
 
 def validate(log, config, percent, build):
     result = single(log, 'result: ')
-    options = single(log, 'experiment: ')
     workload = single(log, 'config: ')
     sizes = single(log, '  table_size=')
     ops = int(result['total_ops'])
     seconds = float(result['elapsed'].removesuffix('s'))
     assert ops > 0 and ops % 64 == 0
     assert abs(seconds - config['duration']) <= max(.5, config['duration'] * .05)
-    expected_layout = (32, 0) if build['variant'] == 'original' else (64, 1)
+    family = build.get('family', build['variant'].removesuffix('_cxl'))
+    expected_layout = (32, 0) if family == 'original' else (64, 1)
     assert (build['entry_bytes'], build['epoch_store']) == expected_layout
-    if build['variant'] == 'modified':
+    if family == 'modified':
         layout = single(log, 'layout: ')
         assert (int(layout['entry_bytes']), int(layout['epoch_store'])) == expected_layout
         assert int(layout['table_alignment']) == 0
         assert single(log, 'validation: ')['status'] == 'ok'
-    for name in ['local_node', 'cxl_node', 'table_node']:
-        assert int(options[name]) == config[name]
-    assert int(options['ballast_cxl_percent']) == percent
-    assert int(options.get('stripe_pages', 0)) == config['stripe_pages']
     assert int(workload['victims']) == config['workers'] and workload['mode'] == 'none'
     assert workload['noise'].startswith('0(') and workload['duration'] == f"{config['duration']}s"
     assert int(sizes['table_size']) == config['entries'] and sizes['ballast'] == f"{config['ballast_mib']}MB"
     assert int(sizes['read_pct']) == config['read_percent']
+    measured = dict(operations=ops, seconds=seconds, mops=ops / seconds / 1e6)
+    # Historical records called the CXL versions original/modified, so old
+    # manifests without the explicit cxl field still use placement validation.
+    if not build.get('cxl', True):
+        assert 'experiment: ' not in log and percent == 0
+        return measured
+    options = single(log, 'experiment: ')
+    for name in ['local_node', 'cxl_node', 'table_node']:
+        assert int(options[name]) == config[name]
+    assert int(options['ballast_cxl_percent']) == percent
+    assert int(options.get('stripe_pages', 0)) == config['stripe_pages']
     assert 'fallback_allocations=0' in log and 'query_error_pages=0' in log and 'mincore_error_batches=0' in log
     plan = single(log, 'arbiter-placement-site site=5 ')
     assert int(plan['target_percent']) == percent and int(plan['target_node']) == config['cxl_node']
@@ -131,7 +138,7 @@ def validate(log, config, percent, build):
             assert (local if percent == 0 else cxl) == total
         else:
             assert abs(cxl - total * percent / 100) <= (config['stripe_pages'] or 1)
-    return dict(operations=ops, seconds=seconds, mops=ops / seconds / 1e6,
+    return dict(**measured,
                 table_cxl_pages=int(pages['after', 'table']['cxl_pages']),
                 ballast_pages=int(pages['after', 'ballast']['pages']),
                 ballast_cxl_pages=int(pages['after', 'ballast']['cxl_pages']),
@@ -161,12 +168,12 @@ def command_for(binary, config, percent):
                str(binary), '--victims', str(config['workers']), '--noise', '0', '--mode', 'none',
                '--duration', str(config['duration']), '--table-size', str(config['entries']),
                '--ballast-mb', str(config['ballast_mib']), '--read-pct', str(config['read_percent'])]
-    environment = {'ARBITER_ARENA_REPORT': '1'}
-    if config['variant'] == 'original':
+    environment = {'ARBITER_ARENA_REPORT': '1'} if config['variant'].endswith('_cxl') else {}
+    if config['variant'] == 'original_cxl':
         environment.update(MICRO_LOCAL_NODE=str(config['local_node']), MICRO_CXL_NODE=str(config['cxl_node']),
                            MICRO_TABLE_NODE=str(config['table_node']), MICRO_BALLAST_CXL_PERCENT=str(percent),
                            MICRO_CHECK_PAGES_AFTER='1', MICRO_PLACEMENT_STRIPE_PAGES=str(config['stripe_pages']))
-    else:
+    elif config['variant'] == 'modified_cxl':
         command += ['--local-node', str(config['local_node']), '--cxl-node', str(config['cxl_node']),
                     '--table-node', str(config['table_node']), '--ballast-cxl-percent', str(percent),
                     '--stripe-pages', str(config['stripe_pages']), '--check-pages-after']
@@ -175,8 +182,8 @@ def command_for(binary, config, percent):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('variant', choices=['original', 'modified'])
-    p.add_argument('--percent', type=int, nargs='+', help='Both variants: 0 10 ... 100')
+    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl'])
+    p.add_argument('--percent', type=int, nargs='+', help='*_cxl: 0 10 ... 100; ordinary versions: 0 only')
     p.add_argument('--rounds', type=int, default=1, help='Attempts per percentage; no automatic retries')
     p.add_argument('--duration', type=int, default=30, help='Timed seconds per attempt')
     p.add_argument('--entries', type=int, default=16)
@@ -186,17 +193,22 @@ def main():
     p.add_argument('--cpu-node', type=int, default=0)
     p.add_argument('--local-node', type=int, default=0)
     p.add_argument('--cxl-node', type=int, default=2)
-    p.add_argument('--table-node', type=int, default=2)
-    p.add_argument('--stripe-pages', type=int, default=512, help='Weighted window size; 0 selects historical page interleave')
+    p.add_argument('--table-node', type=int, help='*_cxl: cxl-node; ordinary versions: local-node')
+    p.add_argument('--stripe-pages', type=int, help='*_cxl: 512; 0 selects historical page interleave')
     p.add_argument('--quiet-seconds', type=int, default=5)
     p.add_argument('--max-foreign-cpu-cores', type=float, default=1.0)
     p.add_argument('--build-dir', type=Path, default=BASE / 'build')
     p.add_argument('--output', type=Path, help='New JSON file; default: build/runs/<variant>-<timestamp>.json')
     p.add_argument('--dry-run', action='store_true', help='Print commands without running benchmarks or writing results')
     args = p.parse_args()
+    cxl = args.variant.endswith('_cxl')
+    if args.table_node is None:
+        args.table_node = args.cxl_node if cxl else args.local_node
+    if args.stripe_pages is None:
+        args.stripe_pages = 512 if cxl else 0
     config = {k: v for k, v in vars(args).items() if k not in ('build_dir', 'output', 'dry_run')}
     if config['percent'] is None:
-        config['percent'] = list(range(0, 101, 10))
+        config['percent'] = list(range(0, 101, 10)) if cxl else [0]
     if args.rounds < 1 or args.duration < 1 or args.entries < 1 or args.ballast_mib < 1:
         p.error('rounds, duration, entries and ballast-mib must be positive')
     if not 1 <= args.workers <= 256 or not 0 <= args.read_percent <= 100:
@@ -206,6 +218,8 @@ def main():
     if not 0 <= args.quiet_seconds <= 60 or not args.max_foreign_cpu_cores > 0:
         p.error('quiet-seconds must be 0..60 and max-foreign-cpu-cores positive')
     stripe, percentages = config['stripe_pages'], config['percent']
+    if not cxl and (percentages != [0] or stripe != 0 or args.table_node != args.local_node):
+        p.error('CXL placement options require original_cxl or modified_cxl')
     if stripe != 0 and not 16 <= stripe <= 4096:
         p.error('stripe-pages must be 0 or 16..4096')
     if len(set(percentages)) != len(percentages) or any(not 0 <= n <= 100 for n in percentages):
@@ -277,7 +291,8 @@ def main():
             data['runs'].append(dict(round=round_id, ballast_percent=percent, **measured, host_contaminated=bool(busy)))
             data['summary'] = summarize(data['runs'])
             out.write_text(json.dumps(data, indent=2) + '\n')
-            print(f"  {measured['mops']:.3f} Mops/s; CXL ballast {measured['observed_ballast_percent']:.5f}%", flush=True)
+            detail = f"CXL ballast {measured['observed_ballast_percent']:.5f}%" if cxl else 'ordinary allocations'
+            print(f"  {measured['mops']:.3f} Mops/s; {detail}", flush=True)
             if busy:
                 print('  Concurrent CPU load recorded; no rerun.', flush=True)
     for row in data['summary']:

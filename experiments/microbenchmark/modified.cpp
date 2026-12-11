@@ -13,11 +13,7 @@
 //   maint    - periodic full table scan + rcu_barrier + sleep(1)
 //   combined - spin master + maint workers simultaneously
 
-#include "page-sample.h"
-#include "perf-window.h"
-#include "placement.h"
-#include "arbiter_runtime_site.h"
-#include <new>
+#include "support.h"
 #include <atomic>
 #include <cerrno>
 #include <limits>
@@ -121,10 +117,7 @@ static const char* mode_name(NoiseMode m) {
 // ---- initialization ----
 static void init_table(const Config& cfg) {
     g_table_size = cfg.table_size;
-    // Explicit equivalents of the historical LLVM allocation rewrite.
-    // The timed worker is the corrected version used in the earlier experiment.
-    void* table_storage = arbiter_new_site(g_table_size * sizeof(Entry), 64, 4, 0);
-    g_table = new (table_storage) Entry[g_table_size]();
+    g_table = new Entry[g_table_size]();
 
     Xorshift64 rng(0xDEADBEEFULL);
     for (size_t i = 0; i < g_table_size; ++i) {
@@ -137,8 +130,7 @@ static void init_table(const Config& cfg) {
     // Allocate ballast region and touch every page to ensure RSS.
     if (cfg.ballast_mb > 0) {
         g_ballast_elems = (cfg.ballast_mb << 20) / sizeof(uint64_t);
-        void* ballast_storage = arbiter_new_site(g_ballast_elems * sizeof(uint64_t), 64, 5, 0);
-        g_ballast = new (ballast_storage) uint64_t[g_ballast_elems];
+        g_ballast = new uint64_t[g_ballast_elems];
         for (size_t i = 0; i < g_ballast_elems; ++i) {
             g_ballast[i] = rng.next();
         }
@@ -146,9 +138,9 @@ static void init_table(const Config& cfg) {
 }
 
 static void free_table() {
-    arbiter_cxx_delete_array_maybe(g_table);
+    delete[] g_table;
     g_table = nullptr;
-    arbiter_cxx_delete_array_maybe(g_ballast);
+    delete[] g_ballast;
     g_ballast = nullptr;
 }
 
@@ -281,13 +273,7 @@ static void usage(const char* prog) {
         "  --duration SEC  measurement window (default 10)\n"
         "  --table-size N  total entries (default 1000000)\n"
         "  --ballast-mb N  large region for random reads in MB (default 0)\n"
-        "  --read-pct N    read percentage (default 50)\n"
-        "  --local-node N / --cxl-node N / --table-node N (defaults 0/2/2)\n"
-        "  --ballast-cxl-percent N   0..100 with stripes; otherwise 0 | 50 | 100\n"
-        "  --stripe-pages N         0: page interleave (default); 16..4096: weighted windows\n"
-        "  --ballast-cxl-cap-mib N   optional CXL backing budget in MiB\n"
-        "  --verify-pages          full before/after page query; diagnostic only\n"
-        "  --check-pages-after     full page query after the measurement window\n",
+        "  --read-pct N    read percentage (default 50)\n",
         prog);
 }
 
@@ -309,7 +295,6 @@ static int parse_int(const char* value) {
 
 int main(int argc, char** argv) {
     Config cfg;
-    PlacementConfig placement;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
@@ -323,18 +308,6 @@ int main(int argc, char** argv) {
         else if (a == "--table-size") cfg.table_size    = parse_number(next_arg());
         else if (a == "--ballast-mb") cfg.ballast_mb    = parse_number(next_arg());
         else if (a == "--read-pct")   cfg.read_pct      = parse_int(next_arg());
-        else if (a == "--local-node") placement.local_node = parse_int(next_arg());
-        else if (a == "--cxl-node") placement.cxl_node = parse_int(next_arg());
-        else if (a == "--table-node") placement.table_node = parse_int(next_arg());
-        else if (a == "--ballast-cxl-percent") placement.ballast_percent = parse_int(next_arg());
-        else if (a == "--stripe-pages") placement.stripe_pages = parse_int(next_arg());
-        else if (a == "--ballast-cxl-cap-mib") {
-            size_t mib = parse_number(next_arg());
-            if (mib > (UINT64_MAX >> 20)) return 1;
-            placement.ballast_cap = uint64_t(mib) << 20;
-        }
-        else if (a == "--verify-pages") placement.verify_pages = true;
-        else if (a == "--check-pages-after") placement.check_pages_after = true;
         else if (a == "--mode") {
             std::string m = next_arg();
             if      (m == "none")     cfg.mode = NoiseMode::NONE;
@@ -360,12 +333,7 @@ int main(int argc, char** argv) {
     }
     if (cfg.mode == NoiseMode::NONE) cfg.n_noise = 0;
 
-    configure_placement(placement);
     init_table(cfg);
-    if (placement.verify_pages) {
-        verify_placement("before", "table", g_table, g_table_size * sizeof(Entry), placement.local_node, placement.cxl_node);
-        verify_placement("before", "ballast", g_ballast, g_ballast_elems * sizeof(uint64_t), placement.local_node, placement.cxl_node);
-    }
     printf("objects: table=%p table_bytes=%zu ballast=%p ballast_bytes=%zu epochs=%p epochs_bytes=%zu\n",
            (void*)g_table, g_table_size * sizeof(Entry), (void*)g_ballast,
            g_ballast_elems * sizeof(uint64_t), (void*)g_epochs, sizeof(g_epochs));
@@ -459,10 +427,6 @@ int main(int argc, char** argv) {
     if (g_ballast_elems)
         sample_pages("ballast", g_ballast, &g_ballast[g_ballast_elems / 2],
                      &g_ballast[g_ballast_elems - 1]);
-    if (placement.verify_pages || placement.check_pages_after) {
-        verify_placement("after", "table", g_table, g_table_size * sizeof(Entry), placement.local_node, placement.cxl_node);
-        verify_placement("after", "ballast", g_ballast, g_ballast_elems * sizeof(uint64_t), placement.local_node, placement.cxl_node);
-    }
     free_table();
     return 0;
 }

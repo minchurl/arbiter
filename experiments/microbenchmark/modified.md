@@ -1,10 +1,12 @@
 # modified — 수정된 워커의 설정·결과
 
-[코드: modified.cpp](modified.cpp) · [실측 원자료: modified.json](results/modified.json) · [이번 original 실험](original.md)
+[수정 버전: modified.cpp](modified.cpp) · [CXL 추가: modified_cxl.cpp](modified_cxl.cpp) · [실측 원자료: modified.json](results/modified.json) · [이번 original 실험](original.md)
 
 `modified.cpp`는 이전에 동기화·entry 크기·epoch 갱신을 수정했던 버전이다.
 과거 **+19.02%는 이 버전의 페이지 교대 배치 실험**에서 나왔다.
-이번 0~100% 측정에는 original과 같은 2 MiB 구간 배치를 연결했다.
+CXL을 연결하기 전 코드가 `modified.cpp`, 연결한 코드가 `modified_cxl.cpp`다.
+아래 성능 결과는 **`modified_cxl.cpp`**의 측정값이며, 순수 modified의 결과가 아니다.
+0~100% 측정에는 original_cxl과 같은 2 MiB 구간 배치를 연결했다.
 
 ## 이번 0~100% 결과
 
@@ -25,14 +27,12 @@ original은 보존된 기존 결과를 사용했으므로 두 버전은 서로 �
 
 ## original과 다른 점
 
-| 항목 | 이번 `original.cpp` | 이전 `modified.cpp` |
+| 항목 | 순수 `original.cpp` | 순수 `modified.cpp` |
 |---|---|---|
 | 읽기 | 원본의 volatile 접근과 버전 비교 | atomic load, 잠금/버전 변경 시 재시도 |
 | 쓰기 | 원본 `__sync` CAS 경로 | 이미 잠긴 상태를 제외하고 CAS, atomic store로 공개 |
 | entry 크기 | 32 bytes | 측정 빌드에서 64 bytes |
 | epoch 갱신 | `fetch_add` | 측정 빌드에서 `store` |
-| 할당 연결 | 외부 래퍼 `micro_new_site` → `arbiter_new_site` | 초기화 함수에서 `arbiter_new_site` 직접 호출 |
-| ballast 설정 | 실행 스크립트가 환경변수 전달 | 실행 스크립트가 CLI 옵션 전달 |
 | read 비율 임계값 | `uint32_t` | `uint64_t` — 100% 설정의 넘침 수정; 이번 50%에는 차이 없음 |
 | 쓰기 횟수 집계 | 없음 | 워커에서 `writes`를 집계하고 측정 후 버전 합과 비교 |
 | 결과 출력·입력 처리 | 원본 처리 | 시간 소수점 6자리, 입력 범위 검사, 측정 후 페이지 위치 출력 |
@@ -55,9 +55,17 @@ original은 보존된 기존 결과를 사용했으므로 두 버전은 서로 �
 이 변경들은 처리량뿐 아니라 한 연산이 수행하는 일도 바꾼다.
 따라서 두 버전의 처리량 차이 전체를 atomic load 하나의 영향으로 해석할 수 없다.
 
-이번 측정을 위해 이전 modified에 새로 추가한 코드는 **`--stripe-pages` 옵션의 파싱과 도움말**뿐이다.
-공용 배치 런타임은 original이 사용한 것과 같으며, 수정 전후 워커 소스와 정규화한 명령어가 일치한다.
-`original.cpp`는 변경하지 않았다.
+## modified → modified_cxl에서 추가한 것
+
+- `init_table`: 일반 `new[]` 대신 site 4(table)·site 5(ballast)의 `arbiter_new_site`에 placement new를 적용한다.
+- `free_table`: 일반 `delete[]` 대신 해당 allocator의 해제 함수를 호출한다.
+- 초기화 전에 local/CXL/table node, ballast 비율과 배치 구간을 설정한다.
+- CLI의 `--ballast-cxl-percent`, `--stripe-pages` 등과 측정 전후 페이지 위치 조회를 추가한다.
+
+**modified와 modified_cxl의 `victim_thread`는 동일하다.**
+이번 파일 분리에서도 워커를 바꾸지 않았으며, 두 파일의 정규화한 명령어도 일치한다.
+0~100% 측정을 위해 앞서 추가했던 `--stripe-pages` 옵션은 modified_cxl에만 있다.
+공용 [support.h](support.h)는 기존 배치 구현을 합친 것으로, 메모리 배치 방식은 유지했다.
 
 ## 이전 실측 결과
 
@@ -88,21 +96,23 @@ ballast를 모두 CXL로 보내거나 256 entries로 늘린 경우에는 오히�
 저장소 루트에서 실행한다. 공용 의존성과 파일 구성은 [original 문서](original.md#실행)를 참고한다.
 
 ```sh
-python3 experiments/microbenchmark/build.py modified
-python3 experiments/microbenchmark/run.py modified
+python3 experiments/microbenchmark/build.py modified_cxl
+python3 experiments/microbenchmark/run.py modified_cxl
 ```
 
-두 버전 모두 기본값은 **0, 10, …, 100% 각각 30초·1회**, 512-page 구간 배치다.
-자동 재시도는 없다. 원본 결과를 다시 돌리려면 같은 명령에서 버전만 `original`로 바꾼다.
-이번 비교에는 보존해 둔 original의 1회씩 측정값을 사용한다.
+두 `_cxl` 버전의 기본값은 **0, 10, …, 100% 각각 30초·1회**, 512-page 구간 배치다.
+자동 재시도는 없다. 원본 결과를 다시 돌리려면 같은 명령에서 버전만 `original_cxl`로 바꾼다.
+이번 비교에는 보존해 둔 original_cxl의 1회씩 측정값을 사용한다.
+순수 modified는 `build.py modified`, `run.py modified`로 별도로 빌드·실행한다.
+순수 버전은 기본적으로 두 배열 모두 local에 놓이므로 modified_cxl의 ballast 0% 조건과도 구별한다.
 
 과거의 페이지 교대 배치를 선택하려면 `--stripe-pages 0`을 명시한다.
 이 모드에서는 0/50/100%를 지원하며, 아래 명령도 기본적으로 조건당 1회씩만 실행한다.
 
 ```sh
-python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --percent 0 50
-python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --entries 256 --percent 0 50 --duration 20
-python3 experiments/microbenchmark/run.py modified --stripe-pages 0 --entries 16 --percent 0 100 --duration 20
+python3 experiments/microbenchmark/run.py modified_cxl --stripe-pages 0 --percent 0 50
+python3 experiments/microbenchmark/run.py modified_cxl --stripe-pages 0 --entries 256 --percent 0 50 --duration 20
+python3 experiments/microbenchmark/run.py modified_cxl --stripe-pages 0 --entries 16 --percent 0 100 --duration 20
 ```
 
 과거와 같은 반복 횟수가 필요할 때만 명시적으로 `--rounds 5` 또는 `--rounds 3`을 추가한다.

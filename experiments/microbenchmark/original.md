@@ -1,10 +1,28 @@
-# original — 원본 루프로 진행한 이번 실험
+# original — 순수 원본과 CXL 배치 버전
 
-[코드: original.cpp](original.cpp) · [실측 원자료: original.json](results/original.json) · [modified 실험·변경 내역](modified.md)
+## 비교할 코드는 이 네 파일
 
-`original.cpp`는 제공된 원본에서 **table/ballast의 할당·해제만 연결한 버전**이다.
-워커의 `volatile` 접근, `__sync` CAS, 32-byte entry, epoch `fetch_add`는 그대로다.
-`build.py`가 할당 관련 변경 다섯 곳을 되돌렸을 때 제공된 원본과 일치하는지 확인한다.
+| 파일 | 내용 | CXL 비율 조절 |
+|---|---|---|
+| [original.cpp](original.cpp) | 제공된 원본 그대로. 일반 `new[]` / `delete[]` | 없음 |
+| [original_cxl.cpp](original_cxl.cpp) | original에서 table/ballast의 할당·해제만 변경 | 있음 |
+| [modified.cpp](modified.cpp) | atomic/retry, 잠금 처리, entry 크기, epoch 등을 수정한 버전. 일반 `new[]` / `delete[]` | 없음 |
+| [modified_cxl.cpp](modified_cxl.cpp) | modified에 CXL 할당·배치 설정 추가 | 있음 |
+
+`original.cpp`는 제공된 337줄 원본과 바이트 단위로 동일하다.
+`original_cxl.cpp`는 헤더 추가와 두 배열의 할당·해제, 총 다섯 곳만 다르다.
+두 파일의 `volatile` 접근, `__sync` CAS, 32-byte entry, epoch `fetch_add`는 같다.
+`build.py`가 이 관계와 각 쌍의 워커 소스 일치를 확인한다.
+[modified 변경 내역](modified.md)에서 전체 수정과 CXL 추가를 따로 설명한다.
+
+CXL 배치와 측정 보조 구현은 [support.h](support.h) 한 개로 합쳤다.
+이 파일의 앞부분은 함수 선언·선택적 측정 도우미이고, 뒷부분은 기존 jemalloc/NUMA 배치 구현이다.
+기존 10개 support 파일을 합쳤으며, 빌드 시 구현별 번역 단위와 최적화 옵션을 유지한다.
+순수 original은 이 헤더도 사용하지 않는다. 순수 modified는 측정 도우미만 사용하고 CXL 할당 구현을 링크하지 않는다.
+
+**아래 기존 결과의 original / modified는 각각 `original_cxl` / `modified_cxl`을 뜻한다.**
+순수 버전끼리 비교한 결과가 아니다. 특히 비율 0%도 **table은 CXL, ballast만 local**이다.
+순수 버전은 runner가 지정한 일반 메모리 정책을 따르며, 기본 실행에서는 table과 ballast 모두 local이다.
 
 ## 0~100% 나란히 비교: 각 버전·조건당 1회
 
@@ -12,7 +30,7 @@
 **original은 40%에서 +1.32%, modified는 50%에서 +19.35%로 각자의 0% 대비 가장 높게 관측됐다.**
 절대 처리량은 0~70%에서 original이 높았고, 80~100%에서는 modified가 높았다.
 
-| Ballast CXL | original (Mops/s) | original의 0% 대비 | modified (Mops/s) | modified의 0% 대비 | 같은 비율에서 modified / original 변화 |
+| Ballast CXL | original_cxl (Mops/s) | 자체 0% 대비 | modified_cxl (Mops/s) | 자체 0% 대비 | modified_cxl / original_cxl 변화 |
 |---:|---:|---:|---:|---:|---:|
 | 0% | 74.034 | 기준 | 56.122 | 기준 | -24.19% |
 | 10% | 74.606 | +0.77% | 60.311 | +7.46% | -19.16% |
@@ -67,19 +85,31 @@ modified는 소수점 6자리를 사용한다. 과거 페이지 교대 배치 �
 
 ```sh
 python3 experiments/microbenchmark/build.py
-python3 experiments/microbenchmark/run.py original
+python3 experiments/microbenchmark/run.py original_cxl
 ```
 
-두 버전 모두 기본값이 위의 0~100% 실험이며 **조건당 1회, 자동 재시도 없음**이다.
-`python3 experiments/microbenchmark/run.py modified`로 같은 설정의 modified를 실행한다.
+두 `_cxl` 버전의 기본값이 위의 0~100% 실험이며 **조건당 1회, 자동 재시도 없음**이다.
+`python3 experiments/microbenchmark/run.py modified_cxl`로 같은 설정의 modified를 실행한다.
 entry 개수와 측정 비율은 소스 변경 없이 지정한다.
 
 ```sh
-python3 experiments/microbenchmark/run.py original --entries 256 --percent 0 50
+python3 experiments/microbenchmark/run.py original_cxl --entries 256 --percent 0 50
 ```
 
 이전의 페이지 교대 배치를 쓰려면 `--stripe-pages 0 --percent 0 50`을 추가한다.
 `--dry-run`은 실행할 설정만 출력한다. 새 결과는 `build/runs/`에 실행당 JSON 한 개로 저장한다.
+순수 버전은 `run.py original` 또는 `run.py modified`로 각각 1회 실행한다.
+이름에 `_cxl`이 없는 버전에는 CXL 비율 옵션을 적용할 수 없다.
+
+각 변경을 직접 비교하려면 다음 명령을 사용한다.
+
+```sh
+cd experiments/microbenchmark
+diff -u original.cpp original_cxl.cpp
+diff -u original.cpp modified.cpp
+diff -u modified.cpp modified_cxl.cpp
+```
+
 기존 실측 결과는 `results/original.json`의 `sweep`, `interleave`로 구분했으며,
 설정·집계·각 실행의 명령·로그·호스트 상태를 함께 담았다.
 
@@ -87,11 +117,12 @@ python3 experiments/microbenchmark/run.py original --entries 256 --percent 0 50
 
 | 파일 | 역할 |
 |---|---|
-| `original.cpp`, `modified.cpp` | 비교할 두 워커 소스 |
+| `original.cpp`, `original_cxl.cpp` | 순수 원본 / 할당만 변경한 CXL 버전 |
+| `modified.cpp`, `modified_cxl.cpp` | 수정 버전 / CXL 배치를 추가한 수정 버전 |
 | `original.md`, `modified.md` | 버전별 설정과 결과 |
 | `build.py`, `run.py` | 공용 빌드·실행 스크립트 |
-| `support/` | 할당·배치 및 두 소스에 필요한 공용 런타임 |
+| `support.h` | 기존 할당·배치 런타임과 측정 도우미를 합친 공용 구현 한 개 |
 | `results/original.json`, `results/modified.json` | 버전별 실측 원자료 |
 
-중복 baseline, archive, 별도 config, checksum 검사와 임시 진단 파일은 제거했다.
+이전 `support/` 디렉터리, 중복 archive, 별도 config, checksum 검사와 임시 진단 파일은 제거했다.
 정리 전 파일은 원자료의 `archive_commit`에 기록된 Git 커밋에서 복원할 수 있다.

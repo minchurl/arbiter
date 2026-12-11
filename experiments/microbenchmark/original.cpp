@@ -12,7 +12,6 @@
 //   maint    - periodic full table scan + rcu_barrier + sleep(1)
 //   combined - spin master + maint workers simultaneously
 
-#include "allocation.h"
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -99,7 +98,7 @@ static const char* mode_name(NoiseMode m) {
 // ---- initialization ----
 static void init_table(const Config& cfg) {
     g_table_size = cfg.table_size;
-    g_table = new (micro_new_site(g_table_size * sizeof(Entry), 4)) Entry[g_table_size]();
+    g_table = new Entry[g_table_size]();
 
     Xorshift64 rng(0xDEADBEEFULL);
     for (size_t i = 0; i < g_table_size; ++i) {
@@ -112,7 +111,7 @@ static void init_table(const Config& cfg) {
     // Allocate ballast region and touch every page to ensure RSS.
     if (cfg.ballast_mb > 0) {
         g_ballast_elems = (cfg.ballast_mb << 20) / sizeof(uint64_t);
-        g_ballast = new (micro_new_site(g_ballast_elems * sizeof(uint64_t), 5)) uint64_t[g_ballast_elems];
+        g_ballast = new uint64_t[g_ballast_elems];
         for (size_t i = 0; i < g_ballast_elems; ++i) {
             g_ballast[i] = rng.next();
         }
@@ -120,9 +119,9 @@ static void init_table(const Config& cfg) {
 }
 
 static void free_table() {
-    micro_delete_array(g_table);
+    delete[] g_table;
     g_table = nullptr;
-    micro_delete_array(g_ballast);
+    delete[] g_ballast;
     g_ballast = nullptr;
 }
 

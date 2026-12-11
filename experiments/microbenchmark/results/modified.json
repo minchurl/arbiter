@@ -1,7 +1,7 @@
 {
-  "variant": "modified",
-  "organized_source": "modified.cpp",
-  "source_sha256": "e2127b734b5bd8c7b287ea6ffdb078cd999233358f0d92f12cda6afa54eebb97",
+  "variant": "modified_cxl",
+  "organized_source": "modified_cxl.cpp",
+  "source_sha256": "8f27d481535eba4a6687bfc047228249fbaeea73252694097b70b22ff317ac5c",
   "archive_commit": "28d5b9f8c4aa5bfe57a3fcb39dd75f447bbb2cf9",
   "experiments": [
     {
@@ -3193,5 +3193,7 @@
         }
       ]
     }
-  ]
+  ],
+  "base_source": "modified.cpp",
+  "base_source_sha256": "fb62f3095661950117059b5ae6625e551e5cd0f528b5fd1fea0c794748602dd2"
 }

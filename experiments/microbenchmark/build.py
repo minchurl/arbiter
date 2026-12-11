@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build original (allocation-only) and modified (earlier corrected worker)."""
+"""Build the four explicit programs: original, original_cxl, modified, modified_cxl."""
 import argparse
 import hashlib
 import json
@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[1]
 PRISTINE_SHA256 = '66416e4a4665d46ac7a1c75305979627c9c354f04e08d050aeb03652b5653072'
 ALLOCATION_EDITS = {
-    '#include <atomic>': '#include "allocation.h"\n#include <atomic>',
+    '#include <atomic>': '#include "support.h"\n#include <atomic>',
     'g_table = new Entry[g_table_size]();': 'g_table = new (micro_new_site(g_table_size * sizeof(Entry), 4)) Entry[g_table_size]();',
     'g_ballast = new uint64_t[g_ballast_elems];': 'g_ballast = new (micro_new_site(g_ballast_elems * sizeof(uint64_t), 5)) uint64_t[g_ballast_elems];',
     'delete[] g_table;': 'micro_delete_array(g_table);',
@@ -25,15 +25,22 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_original():
-    # Undo only the five allocation edits, without keeping a duplicate source file.
-    pristine = (BASE / 'original.cpp').read_text()
+def check_sources():
+    original = (BASE / 'original.cpp').read_text()
+    if sha(BASE / 'original.cpp') != PRISTINE_SHA256:
+        raise RuntimeError('original.cpp must be the supplied original byte for byte')
+    allocation_only = original
     for before, after in ALLOCATION_EDITS.items():
-        if pristine.count(after) != 1:
-            raise RuntimeError('Expected one allocation integration point: ' + after)
-        pristine = pristine.replace(after, before)
-    if hashlib.sha256(pristine.encode()).hexdigest() != PRISTINE_SHA256:
-        raise RuntimeError('original.cpp contains changes outside allocation/free integration')
+        if allocation_only.count(before) != 1:
+            raise RuntimeError('Expected one allocation integration point: ' + before)
+        allocation_only = allocation_only.replace(before, after)
+    if (BASE / 'original_cxl.cpp').read_text() != allocation_only:
+        raise RuntimeError('original_cxl.cpp contains changes outside allocation/free integration')
+    def worker(source):
+        return source.split('static void victim_thread(', 1)[1].split('// ---- noise threads ----', 1)[0]
+    for family in ['original', 'modified']:
+        if worker((BASE / (family + '.cpp')).read_text()) != worker((BASE / (family + '_cxl.cpp')).read_text()):
+            raise RuntimeError('CXL version must preserve the timed worker: ' + family)
 
 
 def worker_assembly(binary):
@@ -52,13 +59,12 @@ def worker_assembly(binary):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('variant', choices=['original', 'modified', 'all'], nargs='?', default='all')
+    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl', 'all'], nargs='?', default='all')
     p.add_argument('--cxx', default=os.getenv('CXX'))
     p.add_argument('--out', type=Path, default=BASE / 'build')
     args = p.parse_args()
-    variants = ['original', 'modified'] if args.variant == 'all' else [args.variant]
-    if 'original' in variants:
-        check_original()
+    variants = ['original', 'original_cxl', 'modified', 'modified_cxl'] if args.variant == 'all' else [args.variant]
+    check_sources()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
@@ -74,35 +80,36 @@ def main():
     if str(bundled) == cxx:
         gcc = subprocess.check_output(['gcc', '-print-libgcc-file-name'], text=True).strip()
         common.append('--gcc-install-dir=' + str(Path(gcc).parent))
-    includes = ['-I' + str(BASE / 'support'), '-I' + str(BASE / 'support/runtime')]
-    runtime_commands, objects = [], []
-    for name in ['arbiter_runtime_site', 'arbiter_jemalloc_arena']:
-        obj = out / (name + '.o')
-        command = [*common, '-O3', '-DNDEBUG', '-fPIC', '-DARBITER_HAS_NUMA_ARENA=1', *includes,
-                   '-c', str(BASE / 'support/runtime' / (name + '.cpp')), '-o', str(obj)]
-        subprocess.run(command, env=env, check=True)
-        runtime_commands.append(command)
-        objects.append(str(obj))
+    includes = ['-I' + str(BASE)]
+    support_commands, objects = {}, {}
+    if any(variant.endswith('_cxl') for variant in variants):
+        # Same translation-unit boundaries and flags as the former support/ tree.
+        for part, optimization in [('arena', '-O3'), ('api', '-O3'), ('placement', '-O2'), ('allocation', '-O2')]:
+            obj = out / ('cxl_' + part + '.o')
+            flags = ['-DNDEBUG', '-fPIC', '-DARBITER_HAS_NUMA_ARENA=1'] if optimization == '-O3' else ['-g', '-gdwarf-4']
+            command = [*common, optimization, *flags, *includes, '-x', 'c++',
+                       '-DCXL_' + part.upper() + '_IMPLEMENTATION=1',
+                       '-c', str(BASE / 'support.h'), '-o', str(obj)]
+            subprocess.run(command, env=env, check=True)
+            support_commands[part] = command
+            objects[part] = str(obj)
     for variant in variants:
+        family = variant.removesuffix('_cxl')
+        cxl = variant.endswith('_cxl')
         source = BASE / (variant + '.cpp')
-        support = [BASE / 'support/placement.cpp', BASE / 'support/placement.h',
-                   *sorted((BASE / 'support/runtime').glob('*'))]
-        if variant == 'original':
-            support += [BASE / 'support/allocation.cpp', BASE / 'support/allocation.h']
-            defines = []
-        else:
-            support += [BASE / 'support/page-sample.h', BASE / 'support/perf-window.h']
-            defines = ['-DARBITER_MICRO_ENTRY_BYTES=64', '-DARBITER_MICRO_EPOCH_STORE=1']
+        sources = [source] + ([BASE / 'support.h'] if variant != 'original' else [])
+        defines = ['-DARBITER_MICRO_ENTRY_BYTES=64', '-DARBITER_MICRO_EPOCH_STORE=1'] if family == 'modified' else []
+        parts = (['placement'] + (['allocation'] if family == 'original' else []) + ['api', 'arena']) if cxl else []
         binary = out / variant
         command = [*common, '-O2', '-g', '-gdwarf-4', *defines, *includes, str(source),
-                   *[str(path) for path in support if path.suffix == '.cpp' and path.parent.name != 'runtime'],
-                   *objects, '-Wl,--no-as-needed', '-ljemalloc', '-lnuma', '-o', str(binary)]
+                   *[objects[part] for part in parts], '-Wl,--no-as-needed', '-ljemalloc', '-lnuma', '-o', str(binary)]
         subprocess.run(command, env=env, check=True)
-        manifest = dict(variant=variant, compiler=version, commands=[*runtime_commands, command],
-                        source_hashes={str(path.relative_to(BASE)): sha(path) for path in [source, *support]},
-                        entry_bytes=32 if variant == 'original' else 64,
-                        epoch_store=0 if variant == 'original' else 1,
-                        allocation_only_diff=variant == 'original', binary_sha256=sha(binary),
+        manifest = dict(variant=variant, family=family, cxl=cxl, compiler=version,
+                        commands=[*[support_commands[part] for part in parts], command],
+                        source_hashes={str(path.relative_to(BASE)): sha(path) for path in sources},
+                        entry_bytes=32 if family == 'original' else 64,
+                        epoch_store=0 if family == 'original' else 1,
+                        allocation_only_diff=variant == 'original_cxl', binary_sha256=sha(binary),
                         worker_assembly=worker_assembly(binary))
         (out / (variant + '.json')).write_text(json.dumps(manifest, indent=2) + '\n')
         print(json.dumps(dict(binary=str(binary), variant=variant, entry_bytes=manifest['entry_bytes'],
