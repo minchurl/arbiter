@@ -40,7 +40,7 @@ EOF
   shift
 done
 
-CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/candidates/raw-046.config}"
+CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
 WORKLOAD="${YCSB_TYPE:-a}"
 if [[ "${WORKLOAD}" != "a" ]]; then
   echo "YCSB_TYPE must be a; F and B experiments are archived" >&2
@@ -58,7 +58,7 @@ else
   REPLAY_SHAPE="configured one-pass confirmation (${REPLAY_REPEATS} pair(s))"
 fi
 RESULT_DIR="${RESULT_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-hitm-seed-replay-$(date +%Y%m%d-%H%M%S)}"
-HITM_SEED_BUILD_DIR="${HITM_SEED_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-hitm-seed-raw-046}"
+HITM_SEED_BUILD_DIR="${HITM_SEED_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-hitm-seed}"
 ARBITER_BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 REBUILD="${BUILD_BENCHMARKS:-1}"
 

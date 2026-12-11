@@ -22,15 +22,17 @@ if [[ "${ARBITER_BENCH_SELECTION:-policy}" != policy ]]; then
   echo "Manual placement is archived at a2151db; this build uses automatic selection" >&2
   exit 1
 fi
-ARBITER_HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/policy-candidates/evidence-balanced-size-tiebreaker.config}"
+ARBITER_HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
 # shellcheck source=xindex-experiments/hitm-seed.sh
 source "${ROOT_DIR}/scripts/xindex-experiments/hitm-seed.sh"
+# shellcheck source=../configs/micro.config
+source "${ROOT_DIR}/configs/micro.config"
 
 mkdir -p "${OUT_DIR}"
 cmake --build "${BUILD_DIR}" --target ArbiterLLVMPlugin arbiter_runtime
 cxxflags=(-std=c++17 -O2 -gline-tables-only -march=native -pthread)
-entry_bytes="${ARBITER_MICRO_ENTRY_BYTES:-32}"
-epoch_store="${ARBITER_MICRO_EPOCH_STORE:-1}"
+entry_bytes="${ARBITER_MICRO_ENTRY_BYTES}"
+epoch_store="${ARBITER_MICRO_EPOCH_STORE}"
 if [[ ! "$entry_bytes" =~ ^(32|64)$ || ! "$epoch_store" =~ ^[01]$ ]]; then
   echo "ARBITER_MICRO_ENTRY_BYTES must be 32 or 64; ARBITER_MICRO_EPOCH_STORE must be 0 or 1" >&2
   exit 1
@@ -82,7 +84,8 @@ objects = {"micro": {name: site for name, site in known.items() if site in chose
 (out / "selected-objects.json").write_text(json.dumps(objects, indent=2) + "\n")
 PYTHON
 sha256sum "${micro}/coherence_noise.cpp" \
-  "${ARBITER_HITM_SEED_CONFIG}" "${PLUGIN}" "${runtime}" "${OUT_DIR}/selected-objects.json" \
+  "${ARBITER_HITM_SEED_CONFIG}" "${ROOT_DIR}/configs/micro.config" \
+  "${PLUGIN}" "${runtime}" "${OUT_DIR}/selected-objects.json" \
   "${adapters}/coherence-noise.patch" "${adapters}/perf-window.h" "${OUT_DIR}/coherence_noise.cpp" \
   "${OUT_DIR}"/micro-{native,placed} >"${OUT_DIR}/inputs.sha256"
 printf '{"entry_bytes":%s,"epoch_store":%s}\n' "$entry_bytes" "$epoch_store" >"${OUT_DIR}/micro-layout.json"

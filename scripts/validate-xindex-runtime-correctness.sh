@@ -11,7 +11,8 @@ CXL_NODE="${ARBITER_CXL_NODE:-2}"
 CPU_LIST="${XINDEX_CORRECTNESS_CPUS:-0-3}"
 FG="${XINDEX_CORRECTNESS_FG:-4}"
 BG="${XINDEX_CORRECTNESS_BG:-1}"
-CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/xindex-site68-71-ablation.config}"
+CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
+# The short input exercises sites 68/71; full A also exercises site 74.
 EXPECTED_RUNTIME_SITES="${XINDEX_EXPECTED_RUNTIME_SITES:-68,71}"
 WORKLOAD="${YCSB_TYPE:-a}"
 if [[ "${WORKLOAD}" != "a" ]]; then

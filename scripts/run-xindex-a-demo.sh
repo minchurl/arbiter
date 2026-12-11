@@ -7,7 +7,7 @@ cd "${ROOT_DIR}"
 
 # 1. A: read 50% / update 50%. Automatic policy; no pinned site IDs.
 export YCSB_TYPE=a
-export ARBITER_HITM_SEED_CONFIG="${ROOT_DIR}/configs/hitm-seed/policy-candidates/evidence-balanced-size-tiebreaker.config"
+export ARBITER_HITM_SEED_CONFIG="${ROOT_DIR}/configs/hitm-seed.config"
 export ARBITER_CPU_NODE=0 ARBITER_MEM_NODE=0 ARBITER_TARGET_NODE=2
 export RUN_NATIVE=0 XINDEX_CORRECTNESS_FULL_REPEATS=1 BUILD_BENCHMARKS=1
 export XINDEX_CORRECTNESS_FULL_BUILD_DIR="${ROOT_DIR}/build/arbiter-bench/xindex-a-demo-build"

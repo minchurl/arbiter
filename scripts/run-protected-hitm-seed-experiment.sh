@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOAD_RECORDS="${XINDEX_SCALE_LOAD_RECORDS:-100000000}"
 TX_OPS="${XINDEX_SCALE_TX_OPS:-400000000}"
 YCSB_TYPES="${YCSB_TYPES:-${YCSB_TYPE:-a}}"
-HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-configs/hitm-seed/candidates/raw-046.config}"
+HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-configs/hitm-seed.config}"
 HITM_SEED_CONFIG_PATH="${HITM_SEED_CONFIG}"
 if [[ "${HITM_SEED_CONFIG_PATH}" != /* ]]; then
   HITM_SEED_CONFIG_PATH="${ROOT_DIR}/${HITM_SEED_CONFIG_PATH}"
@@ -15,7 +15,7 @@ CONFIG_NAME="${CONFIG_NAME%.config}"
 BUILD_NAME="${CONFIG_NAME#xindex-}"
 
 RESULT_DIR="${RESULT_DIR:-${ROOT_DIR}/build/arbiter-bench/hitm-seed-${CONFIG_NAME}-${LOAD_RECORDS}-${TX_OPS}}"
-HITM_SEED_BUILD_DIR="${HITM_SEED_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-hitm-seed-${BUILD_NAME}}"
+HITM_SEED_BUILD_DIR="${HITM_SEED_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-${BUILD_NAME}}"
 XINDEX_SCALE_DATA_DIR="${XINDEX_SCALE_DATA_DIR:-${XINDEX_DATA_DIR:-${ROOT_DIR}/benchmark/xindex/YCSB/xindex_dat}}"
 MEMORY_MAX="${MEMORY_MAX:-64G}"
 MEMORY_SWAP_MAX="${MEMORY_SWAP_MAX:-0}"
@@ -51,7 +51,7 @@ Builds one configured XIndex HITM-risk seed binary and compares the same binary 
 local allocation and target-node allocation inside a protected memory scope.
 
 Defaults:
-  HITM-risk seed config:      configs/hitm-seed/candidates/raw-046.config
+  HITM-risk seed config:      configs/hitm-seed.config
   load records:       100000000
   transaction ops:    400000000
   workloads:          a

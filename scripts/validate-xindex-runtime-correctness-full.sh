@@ -18,7 +18,7 @@ while [[ $# -gt 0 ]]; do
 usage: scripts/validate-xindex-runtime-correctness-full.sh [--check] [--four-pairs]
 
 Runs a fail-closed XIndex correctness confirmation with the complete 100M-record
-load and 400M-transaction trace. Defaults to A and the Site 68+71 ablation.
+load and 400M-transaction trace. Defaults to A and the evidence-balanced policy.
 ARBITER_HITM_SEED_CONFIG selects a policy; F experiments are archived.
 RUN_NATIVE=1 includes a native baseline. The default is one Local/CXL pair;
 --four-pairs runs the alternating four-pair confirmation.
@@ -41,7 +41,7 @@ if [[ ! "${REPEATS}" =~ ^[1-9][0-9]*$ ]]; then
   exit 1
 fi
 
-CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/xindex-site68-71-ablation.config}"
+CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
 RESULT_DIR="${XINDEX_CORRECTNESS_FULL_RESULT_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-runtime-correctness-full-$(date +%Y%m%d-%H%M%S)}"
 BUILD_DIR="${XINDEX_CORRECTNESS_FULL_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-runtime-correctness-full-build}"
 REBUILD="${BUILD_BENCHMARKS:-1}"

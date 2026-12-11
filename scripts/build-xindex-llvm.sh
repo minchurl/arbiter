@@ -10,7 +10,7 @@ RUNTIME_LIB="${ARBITER_RUNTIME_LIB:-${BUILD_DIR}/runtime/libarbiter_runtime.a}"
 MKL_INCLUDE_DIR="${MKL_INCLUDE_DIR:-/opt/intel/oneapi/mkl/latest/include}"
 MKL_LINK_DIR="${MKL_LINK_DIR:-/opt/intel/oneapi/mkl/latest/lib}"
 XINDEX_EXTRA_LIBS="${XINDEX_EXTRA_LIBS:--ljemalloc -lmkl_rt -lpthread}"
-HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/candidates/raw-046.config}"
+HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
 BUILD_NATIVE="${ARBITER_BUILD_XINDEX_NATIVE:-1}"
 EXPERIMENT_CONFIG="${ROOT_DIR}/scripts/xindex-experiments/hitm-seed.sh"
 
