@@ -117,7 +117,7 @@ if [[ "${RESTORE_DATA}" == "1" ]]; then
   require_tool git-lfs "install git-lfs, then rerun this script"
   git lfs install --local
   git lfs pull --include="benchmark/xindex/YCSB/xindex_dat/github-parts/**" --exclude=""
-  "${ROOT_DIR}/scripts/restore-xindex-ycsb-data.sh"
+  "${ROOT_DIR}/scripts/data/restore-xindex-ycsb-data.sh"
 fi
 
 if [[ "${BUILD_ARBITER}" == "1" ]]; then
@@ -133,7 +133,7 @@ fi
 
 if [[ "${BUILD_BENCHMARKS}" == "1" ]]; then
   step "Build XIndex native and Arbiter variants"
-  "${ROOT_DIR}/scripts/build-xindex-llvm.sh"
+  "${ROOT_DIR}/scripts/build/build-xindex-llvm.sh"
 fi
 
 cat <<EOF
@@ -141,12 +141,12 @@ cat <<EOF
 Benchmark setup complete.
 
 Run XIndex/YCSB-A (one full Local/CXL pair):
-  ./scripts/run-xindex-a-demo.sh
+  ./scripts/run/run-xindex-a-demo.sh
 
 Optional compiler/runtime checks:
   cmake -S . -B "${BUILD_DIR}" -DARBITER_BUILD_TESTS=ON
   cmake --build "${BUILD_DIR}"
-  ARBITER_BUILD_DIR="${BUILD_DIR}" ./scripts/smoke.sh
+  ARBITER_BUILD_DIR="${BUILD_DIR}" ./scripts/check/smoke.sh
 
 Microbenchmark setup and manual checks: docs/benchmarks.md
 EOF

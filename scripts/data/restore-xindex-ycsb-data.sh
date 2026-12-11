@@ -2,7 +2,7 @@
 set -euo pipefail
 shopt -s nullglob
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DATA_DIR="${XINDEX_DATA_DIR:-${ROOT_DIR}/benchmark/xindex/YCSB/xindex_dat}"
 PARTS_DIR="${XINDEX_DATA_PARTS_DIR:-${DATA_DIR}/github-parts}"
 OVERWRITE="${OVERWRITE:-0}"

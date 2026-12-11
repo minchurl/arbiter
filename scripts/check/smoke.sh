@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 RUNTIME_SMOKE="${RUNTIME_SMOKE:-${BUILD_DIR}/bin/arbiter-runtime-smoke}"
 LLVM_VERSION="${LLVM_VERSION:-18}"

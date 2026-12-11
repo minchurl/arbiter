@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 BENCH_DIR="${ARBITER_BENCH_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-runtime-validation}"
 DATA_DIR="${XINDEX_CORRECTNESS_DATA_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-correctness-data}"
@@ -72,7 +72,7 @@ env \
   CLANGXX="${LLVM_BIN}/clang++" \
   OPT="${APT_LLVM_BIN}/opt-18" \
   LLVM_DIS="${APT_LLVM_BIN}/llvm-dis-18" \
-  "${ROOT_DIR}/scripts/smoke.sh"
+  "${ROOT_DIR}/scripts/check/smoke.sh"
 
 for node in "${LOCAL_NODE}" "${CXL_NODE}"; do
   env ARBITER_HEAP_BACKEND=arena ARBITER_ARENA_STRICT=1 \
@@ -87,7 +87,7 @@ for node in "${LOCAL_NODE}" "${CXL_NODE}"; do
 done
 
 XINDEX_CORRECTNESS_DATA_DIR="${DATA_DIR}" \
-  "${ROOT_DIR}/scripts/prepare-xindex-correctness-data.sh"
+  "${ROOT_DIR}/scripts/data/prepare-xindex-correctness-data.sh"
 
 env \
   LD_LIBRARY_PATH="${TOOL_LD_PATH}" \
@@ -98,7 +98,7 @@ env \
   ARBITER_HITM_SEED_CONFIG="${CONFIG}" \
   CLANGXX="${LLVM_BIN}/clang++" \
   OPT="${APT_LLVM_BIN}/opt-18" \
-  "${ROOT_DIR}/scripts/build-xindex-llvm.sh"
+  "${ROOT_DIR}/scripts/build/build-xindex-llvm.sh"
 
 LOAD_PATH="${DATA_DIR}/xindex_load_ycsb_a.correctness.dat"
 TX_PATH="${DATA_DIR}/xindex_transaction_ycsb_a.correctness.dat"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE=run
 QUICK=0
 while [[ $# -gt 0 ]]; do
@@ -14,7 +14,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<'EOF'
-usage: scripts/run-xindex-hitm-seed-replay.sh [--check] [--quick]
+usage: scripts/run/run-xindex-hitm-seed-replay.sh [--check] [--quick]
 
 Runs a one-pass XIndex/YCSB-A local-versus-CXL experiment.
 Use --check to validate inputs and print the resolved settings without
@@ -302,4 +302,4 @@ exec env \
   LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" \
   LIBRARY_PATH="${LIBRARY_PATH:-}" \
   CPLUS_INCLUDE_PATH="${CPLUS_INCLUDE_PATH:-}" \
-  "${ROOT_DIR}/scripts/run-protected-hitm-seed-experiment.sh"
+  "${ROOT_DIR}/scripts/run/run-protected-hitm-seed-experiment.sh"

@@ -11,7 +11,7 @@ from datetime import datetime
 from statistics import mean
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BIN_DIR = ROOT / "build/arbiter-bench/micro"
 MODES = ("native", "local", "cxl")
 COLUMNS = ("benchmark", "round", "mode", "node", "operations", "seconds", "mops_per_s",

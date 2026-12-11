@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 OUT_DIR="${ARBITER_BENCH_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex}"
 CLANGXX="${CLANGXX:-clang++}"
@@ -12,7 +12,7 @@ MKL_LINK_DIR="${MKL_LINK_DIR:-/opt/intel/oneapi/mkl/latest/lib}"
 XINDEX_EXTRA_LIBS="${XINDEX_EXTRA_LIBS:--ljemalloc -lmkl_rt -lpthread}"
 HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
 BUILD_NATIVE="${ARBITER_BUILD_XINDEX_NATIVE:-1}"
-EXPERIMENT_CONFIG="${ROOT_DIR}/scripts/xindex-experiments/hitm-seed.sh"
+EXPERIMENT_CONFIG="${ROOT_DIR}/scripts/lib/hitm-seed.sh"
 
 DEFAULT_RUNTIME_LINK_LIBS=""
 if [[ "$(uname -s)" == "Linux" ]]; then

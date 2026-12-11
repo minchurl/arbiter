@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE=run
 REPEATS="${XINDEX_CORRECTNESS_FULL_REPEATS:-1}"
 
@@ -15,7 +15,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<'EOF'
-usage: scripts/validate-xindex-runtime-correctness-full.sh [--check] [--four-pairs]
+usage: scripts/check/validate-xindex-runtime-correctness-full.sh [--check] [--four-pairs]
 
 Runs a fail-closed XIndex correctness confirmation with the complete 100M-record
 load and 400M-transaction trace. Defaults to A and the evidence-balanced policy.
@@ -23,7 +23,7 @@ ARBITER_HITM_SEED_CONFIG selects a policy; F experiments are archived.
 RUN_NATIVE=1 includes a native baseline. The default is one Local/CXL pair;
 --four-pairs runs the alternating four-pair confirmation.
 
-Run scripts/validate-xindex-runtime-correctness.sh first to pass the ABI,
+Run scripts/check/validate-xindex-runtime-correctness.sh first to pass the ABI,
 arena placement/failure, and short native/Local/CXL gates.
 EOF
       exit 0
@@ -68,7 +68,7 @@ env \
   REPEATS="${REPEATS}" \
   XINDEX_VALIDATE=1 \
   XINDEX_VALIDATION_KEYS="${XINDEX_VALIDATION_KEYS:-4096}" \
-  "${ROOT_DIR}/scripts/run-xindex-hitm-seed-replay.sh" "${replay_args[@]}"
+  "${ROOT_DIR}/scripts/run/run-xindex-hitm-seed-replay.sh" "${replay_args[@]}"
 
 if [[ "${MODE}" == "check" ]]; then
   exit 0

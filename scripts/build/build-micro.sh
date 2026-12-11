@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BUILD_DIR="${ARBITER_BUILD_DIR:-${ROOT_DIR}/build-llvm18}"
 OUT_DIR="${ARBITER_BENCH_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/micro}"
 micro="${MICROBENCH_DIR:-${HOME}/microbench}"
-adapters="${ROOT_DIR}/scripts/micro"
+adapters="${ROOT_DIR}/scripts/lib/micro"
 prefix="${LLVM_PREFIX:-/usr/lib/llvm-18}"
 if [[ -z "${LLVM_PREFIX:-}" && ! -x "${prefix}/bin/clang" && -x "${ROOT_DIR}/.tools/llvm-18.1.8/bin/clang" ]]; then
   prefix="${ROOT_DIR}/.tools/llvm-18.1.8"
@@ -23,9 +23,9 @@ if [[ "${ARBITER_BENCH_SELECTION:-policy}" != policy ]]; then
   exit 1
 fi
 ARBITER_HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed.config}"
-# shellcheck source=xindex-experiments/hitm-seed.sh
-source "${ROOT_DIR}/scripts/xindex-experiments/hitm-seed.sh"
-# shellcheck source=../configs/micro.config
+# shellcheck source=../lib/hitm-seed.sh
+source "${ROOT_DIR}/scripts/lib/hitm-seed.sh"
+# shellcheck source=../../configs/micro.config
 source "${ROOT_DIR}/configs/micro.config"
 
 mkdir -p "${OUT_DIR}"

@@ -32,8 +32,8 @@ hashes. The parser skips generator metadata and rejects unsupported transactions
 ## XIndex / YCSB-A
 
 ```sh
-./scripts/run-xindex-hitm-seed-replay.sh --check
-./scripts/run-xindex-a-demo.sh
+./scripts/run/run-xindex-hitm-seed-replay.sh --check
+./scripts/run/run-xindex-a-demo.sh
 ```
 
 `--check` verifies prerequisites without building or running. The demo runs one
@@ -45,8 +45,8 @@ For three rounds including Native:
 
 ```sh
 RUN_NATIVE=1 REPEATS=3 XINDEX_VALIDATE=1 \
-  ./scripts/run-xindex-hitm-seed-replay.sh
-./scripts/summarize-xindex-hitm-seed-result.sh
+  ./scripts/run/run-xindex-hitm-seed-replay.sh
+./scripts/analysis/summarize-xindex-hitm-seed-result.sh
 ```
 
 | Option | Effect |
@@ -67,13 +67,13 @@ Commands for the [2026-12-11 results](results.md) are in the raw archive.
 ## Coherence microbenchmark
 
 The builder reads `~/microbench/coherence_noise.cpp`, or `MICROBENCH_DIR`, and
-applies [scripts/micro/](../scripts/micro/) adapters to a build copy. It requires
+applies [scripts/lib/micro/](../scripts/lib/micro/) adapters to a build copy. It requires
 `patch` and Python 3.9+.
 
 ```sh
-./scripts/build-micro.sh
-./scripts/run-micro.py --modes local cxl --rounds 3 --duration 30
-python3 scripts/test-coherence-adapter.py build/arbiter-bench/micro
+./scripts/build/build-micro.sh
+./scripts/run/run-micro.py --modes local cxl --rounds 3 --duration 30
+python3 scripts/check/test-coherence-adapter.py build/arbiter-bench/micro
 ```
 
 Defaults are 64-byte entries, epoch stores, 32 workers, 256 entries, 50% reads,
@@ -89,7 +89,7 @@ For compiler/runtime changes, enable the manual checks:
 ```sh
 cmake -S . -B build-llvm18 -DARBITER_BUILD_TESTS=ON
 cmake --build build-llvm18
-ARBITER_BUILD_DIR=build-llvm18 ./scripts/smoke.sh
+ARBITER_BUILD_DIR=build-llvm18 ./scripts/check/smoke.sh
 ARBITER_TARGET_NODE=0 ARBITER_EXPECT_NODE=0 ARBITER_ARENA_REPORT=1 \
   build-llvm18/bin/arbiter-slab-arena-smoke
 ARBITER_TARGET_NODE=0 build-llvm18/bin/arbiter-slab-arena-boundary-smoke
@@ -104,24 +104,27 @@ placement; they are not a full concurrency proof.
 
 ## Scripts
 
-| Script | Purpose |
-|---|---|
-| [setup-benchmarks.sh](../scripts/setup-benchmarks.sh) | Restore inputs and build |
-| [restore-xindex-ycsb-data.sh](../scripts/restore-xindex-ycsb-data.sh) | Restore and verify traces |
-| [build-xindex-llvm.sh](../scripts/build-xindex-llvm.sh) | Build XIndex Native/Arbiter binaries |
-| [xindex-experiments/hitm-seed.sh](../scripts/xindex-experiments/hitm-seed.sh) | Configure selection and pass options |
-| [run-xindex-a-demo.sh](../scripts/run-xindex-a-demo.sh) | Run one full pair with state checks |
-| [run-xindex-hitm-seed-replay.sh](../scripts/run-xindex-hitm-seed-replay.sh) | Check prerequisites and run repeated comparisons |
-| [run-protected-hitm-seed-experiment.sh](../scripts/run-protected-hitm-seed-experiment.sh) | Apply resource limits and collect results |
-| [run-xindex-arbiter.sh](../scripts/run-xindex-arbiter.sh) | Run one benchmark process |
-| [summarize-xindex-hitm-seed-result.sh](../scripts/summarize-xindex-hitm-seed-result.sh) | Summarize a run directory |
-| [prepare-xindex-correctness-data.sh](../scripts/prepare-xindex-correctness-data.sh) | Prepare short validation inputs |
-| [validate-xindex-runtime-correctness.sh](../scripts/validate-xindex-runtime-correctness.sh) | Runtime checks and short XIndex validation |
-| [validate-xindex-runtime-correctness-full.sh](../scripts/validate-xindex-runtime-correctness-full.sh) | Full A validation; `RUN_NATIVE=1` adds the baseline |
-| [build-micro.sh](../scripts/build-micro.sh) | Build the microbenchmark |
-| [run-micro.py](../scripts/run-micro.py) | Run micro comparisons and optional perf collection |
-| [test-coherence-adapter.py](../scripts/test-coherence-adapter.py) | Check micro operations, versions, locks and epochs |
-| [smoke.sh](../scripts/smoke.sh) | Check compiler/runtime ABI and failure paths |
+`scripts/setup-benchmarks.sh` is the setup entry point. Other scripts are grouped
+by purpose; `lib/micro/` contains the microbenchmark patch and helper headers.
+
+| Directory | Script | Purpose |
+|---|---|---|
+| root | [setup-benchmarks.sh](../scripts/setup-benchmarks.sh) | Restore inputs and build |
+| build | [build-xindex-llvm.sh](../scripts/build/build-xindex-llvm.sh) | Build XIndex Native/Arbiter binaries |
+| build | [build-micro.sh](../scripts/build/build-micro.sh) | Build the microbenchmark |
+| run | [run-xindex-a-demo.sh](../scripts/run/run-xindex-a-demo.sh) | Run one full pair with state checks |
+| run | [run-xindex-hitm-seed-replay.sh](../scripts/run/run-xindex-hitm-seed-replay.sh) | Check prerequisites and run repeated comparisons |
+| run | [run-protected-hitm-seed-experiment.sh](../scripts/run/run-protected-hitm-seed-experiment.sh) | Apply resource limits and collect results |
+| run | [run-xindex-arbiter.sh](../scripts/run/run-xindex-arbiter.sh) | Run one benchmark process |
+| run | [run-micro.py](../scripts/run/run-micro.py) | Run micro comparisons and optional perf collection |
+| check | [smoke.sh](../scripts/check/smoke.sh) | Check compiler/runtime ABI and failure paths |
+| check | [validate-xindex-runtime-correctness.sh](../scripts/check/validate-xindex-runtime-correctness.sh) | Runtime checks and short XIndex validation |
+| check | [validate-xindex-runtime-correctness-full.sh](../scripts/check/validate-xindex-runtime-correctness-full.sh) | Full A validation; `RUN_NATIVE=1` adds the baseline |
+| check | [test-coherence-adapter.py](../scripts/check/test-coherence-adapter.py) | Check micro operations, versions, locks and epochs |
+| data | [restore-xindex-ycsb-data.sh](../scripts/data/restore-xindex-ycsb-data.sh) | Restore and verify traces |
+| data | [prepare-xindex-correctness-data.sh](../scripts/data/prepare-xindex-correctness-data.sh) | Prepare short validation inputs |
+| analysis | [summarize-xindex-hitm-seed-result.sh](../scripts/analysis/summarize-xindex-hitm-seed-result.sh) | Summarize a run directory |
+| lib | [hitm-seed.sh](../scripts/lib/hitm-seed.sh) | Selection and pass options shared by both builders |
 
 [results/xindex/summarize.py](../results/xindex/summarize.py) regenerates the
 reported summary tables. Upstream YCSB launchers are in

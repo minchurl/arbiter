@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 MODE="${1:-local}"
 ARBITER_BIN="${ARBITER_XINDEX_BIN:-${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_bench-arbiter}"
 NATIVE_BIN="${NATIVE_XINDEX_BIN:-${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_bench-native}"
@@ -25,8 +25,8 @@ if [[ -d "${MKL_RUNTIME_DIR}" ]]; then
 fi
 
 restore_data_if_available() {
-  if [[ -x "${ROOT_DIR}/scripts/restore-xindex-ycsb-data.sh" && -d "${XINDEX_DATA_DIR}/github-parts" ]]; then
-    XINDEX_DATA_DIR="${XINDEX_DATA_DIR}" "${ROOT_DIR}/scripts/restore-xindex-ycsb-data.sh"
+  if [[ -x "${ROOT_DIR}/scripts/data/restore-xindex-ycsb-data.sh" && -d "${XINDEX_DATA_DIR}/github-parts" ]]; then
+    XINDEX_DATA_DIR="${XINDEX_DATA_DIR}" "${ROOT_DIR}/scripts/data/restore-xindex-ycsb-data.sh"
   fi
 }
 
@@ -40,13 +40,13 @@ fi
 
 if [[ ! -f "${LOAD_PATH}" ]]; then
   echo "missing YCSB load trace: ${LOAD_PATH}" >&2
-  echo "try: ./scripts/restore-xindex-ycsb-data.sh or set XINDEX_DATA_DIR" >&2
+  echo "try: ./scripts/data/restore-xindex-ycsb-data.sh or set XINDEX_DATA_DIR" >&2
   exit 1
 fi
 
 if [[ ! -f "${TX_PATH}" ]]; then
   echo "missing YCSB transaction trace: ${TX_PATH}" >&2
-  echo "try: ./scripts/restore-xindex-ycsb-data.sh or set XINDEX_DATA_DIR" >&2
+  echo "try: ./scripts/data/restore-xindex-ycsb-data.sh or set XINDEX_DATA_DIR" >&2
   exit 1
 fi
 
@@ -67,7 +67,7 @@ case "${MODE}" in
   native)
     if [[ ! -x "${NATIVE_BIN}" ]]; then
       echo "missing native XIndex binary: ${NATIVE_BIN}" >&2
-      echo "try: ./scripts/build-xindex-llvm.sh" >&2
+      echo "try: ./scripts/build/build-xindex-llvm.sh" >&2
       exit 1
     fi
     exec "${NATIVE_BIN}" "${common_args[@]}"
@@ -76,7 +76,7 @@ case "${MODE}" in
     export ARBITER_TARGET_NODE="${ARBITER_LOCAL_NODE:-0}"
     if [[ ! -x "${ARBITER_BIN}" ]]; then
       echo "missing Arbiter XIndex binary: ${ARBITER_BIN}" >&2
-      echo "try: ./scripts/build-xindex-llvm.sh" >&2
+      echo "try: ./scripts/build/build-xindex-llvm.sh" >&2
       exit 1
     fi
     exec "${ARBITER_BIN}" "${common_args[@]}"
@@ -88,7 +88,7 @@ case "${MODE}" in
     fi
     if [[ ! -x "${ARBITER_BIN}" ]]; then
       echo "missing Arbiter XIndex binary: ${ARBITER_BIN}" >&2
-      echo "try: ./scripts/build-xindex-llvm.sh" >&2
+      echo "try: ./scripts/build/build-xindex-llvm.sh" >&2
       exit 1
     fi
     exec "${ARBITER_BIN}" "${common_args[@]}"

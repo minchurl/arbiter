@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "${ROOT_DIR}"
 [[ $# == 0 ]] || { echo "usage: $0 (no arguments)" >&2; exit 1; }
 
@@ -17,7 +17,7 @@ export XINDEX_CORRECTNESS_FULL_RESULT_DIR="${ROOT_DIR}/build/arbiter-bench/xinde
 # Each: 100M load + 400M transactions to completion; no time limit or replay.
 # Runner fixes 31+1 workers, MemoryMax=64G, no swap, and post-timing validation.
 echo "YCSB-A: Local -> CXL, one full trace pass each (31+1 workers, 64G cap)."
-./scripts/validate-xindex-runtime-correctness-full.sh
+./scripts/check/validate-xindex-runtime-correctness-full.sh
 
 # 3. Print measured throughput and whole-process peak RSS (KiB -> GiB).
 awk -F, '

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LOAD_RECORDS="${XINDEX_SCALE_LOAD_RECORDS:-100000000}"
 TX_OPS="${XINDEX_SCALE_TX_OPS:-400000000}"
 YCSB_TYPES="${YCSB_TYPES:-${YCSB_TYPE:-a}}"
@@ -314,7 +314,7 @@ BUILD_CONFIG_COPY="${HITM_SEED_BUILD_DIR}/hitm-seed-build.config"
 if [[ "${BUILD_BENCHMARKS}" == "1" ]]; then
   ARBITER_BENCH_BUILD_DIR="${HITM_SEED_BUILD_DIR}" \
     ARBITER_HITM_SEED_CONFIG="${HITM_SEED_CONFIG_PATH}" \
-    "${ROOT_DIR}/scripts/build-xindex-llvm.sh"
+    "${ROOT_DIR}/scripts/build/build-xindex-llvm.sh"
   cp "${HITM_SEED_CONFIG_PATH}" "${BUILD_CONFIG_COPY}"
 elif [[ ! -x "${HITM_SEED_BUILD_DIR}/ycsb_bench-native" || \
         ! -x "${HITM_SEED_BUILD_DIR}/ycsb_bench-arbiter" ]]; then
@@ -432,7 +432,7 @@ run_one() {
   /usr/bin/time -v -o "${time_log}" \
     numactl --cpunodebind="${CPU_NODE}" --membind="${MEM_NODE}" \
     env "${env_args[@]}" \
-    "${ROOT_DIR}/scripts/run-xindex-arbiter.sh" "${mode}" \
+    "${ROOT_DIR}/scripts/run/run-xindex-arbiter.sh" "${mode}" \
     > "${log}" 2>&1
   rc=$?
   set -e
@@ -627,7 +627,7 @@ SUMMARY_MD="${RESULT_DIR}/summary.md"
 } > "${SUMMARY_MD}"
 
 INTERPRETATION_MD="${RESULT_DIR}/interpretation.md"
-if "${ROOT_DIR}/scripts/summarize-xindex-hitm-seed-result.sh" \
+if "${ROOT_DIR}/scripts/analysis/summarize-xindex-hitm-seed-result.sh" \
     "${RESULT_DIR}" > "${INTERPRETATION_MD}"; then
   echo "[report] wrote ${INTERPRETATION_MD}"
 else

@@ -6,8 +6,8 @@ from pathlib import Path
 import runpy
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1]
-helpers = runpy.run_path(str(ROOT / "scripts/run-micro.py"))
+ROOT = Path(__file__).resolve().parents[2]
+helpers = runpy.run_path(str(ROOT / "scripts/run/run-micro.py"))
 
 
 def main():

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 usage() {
   cat <<'EOF'
-usage: scripts/summarize-xindex-hitm-seed-result.sh [RESULT_DIR]
+usage: scripts/analysis/summarize-xindex-hitm-seed-result.sh [RESULT_DIR]
 
 Prints a Markdown interpretation of one XIndex HITM-risk seed result.
 When RESULT_DIR is omitted, the newest canonical replay under

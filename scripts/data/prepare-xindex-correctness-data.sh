@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SOURCE="${YCSB_LOAD_PATH:-${ROOT_DIR}/benchmark/xindex/YCSB/xindex_dat/xindex_load_ycsb_a.dat}"
 OUT_DIR="${XINDEX_CORRECTNESS_DATA_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-correctness-data}"
 LOAD_RECORDS="${XINDEX_CORRECTNESS_LOAD_RECORDS:-200000}"

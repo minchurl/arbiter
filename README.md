@@ -40,8 +40,8 @@ From the repository root, with dependencies installed:
 export PATH="/usr/lib/llvm-18/bin:$PATH"
 numactl --hardware
 ./scripts/setup-benchmarks.sh
-./scripts/run-xindex-hitm-seed-replay.sh --check
-./scripts/run-xindex-a-demo.sh
+./scripts/run/run-xindex-hitm-seed-replay.sh --check
+./scripts/run/run-xindex-a-demo.sh
 ```
 
 Setup restores inputs and builds the binaries. The demo runs one full Local/CXL

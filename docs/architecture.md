@@ -12,7 +12,7 @@ flowchart LR
 
 ## Compiler
 
-[build-xindex-llvm.sh](../scripts/build-xindex-llvm.sh) compiles `ycsb_bench.cpp`
+[build-xindex-llvm.sh](../scripts/build/build-xindex-llvm.sh) compiles `ycsb_bench.cpp`
 with `-O3`, `-gline-tables-only` and `-march=native`. It emits a Native binary,
 LLVM bitcode and an Arbiter binary linked with `libarbiter_runtime.a`.
 
