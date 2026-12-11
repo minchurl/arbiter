@@ -1,7 +1,7 @@
 """Summarize only the nine accepted, untraced full YCSB-A runs."""
 import argparse,csv,statistics
 from pathlib import Path
-p=argparse.ArgumentParser();p.add_argument('--base',type=Path,default=Path('build/xindex-ycsb-a-wrapup'));base=p.parse_args().base;f=base/'final-runs/runs.csv';f=f if f.exists() else base/'runs.csv';rows=list(csv.DictReader(f.open()));assert len(rows)==9 and all(r['valid']=='True' for r in rows);summary=[];comparisons=[]
+p=argparse.ArgumentParser();p.add_argument('--base',type=Path,default=Path('results/xindex'));base=p.parse_args().base;f=base/'final-runs/runs.csv';f=f if f.exists() else base/'runs.csv';rows=list(csv.DictReader(f.open()));assert len(rows)==9 and all(r['valid']=='True' for r in rows);summary=[];comparisons=[]
 cells={m:{int(r['round']):r for r in rows if r['mode']==m} for m in ('native','local','cxl')};assert all(set(v)=={1,2,3} for v in cells.values())
 for mode,cell in cells.items():
  r=list(cell.values());rates=[float(x['mtx_s']) for x in r];rss=[int(x['peak_rss_kib'])/1024**2 for x in r]

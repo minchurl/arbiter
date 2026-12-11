@@ -365,6 +365,11 @@ void load_ycsb_transaction(const char *path)
       item_num++;
       delete_i++;
     }
+    else if (buf[0] == '[' || buf[0] == '"' || buf[0] == '*' ||
+             buf[0] == '\n' || buf[0] == '\r') {
+      // Packaged traces include generator logs, properties and final statistics.
+      continue;
+    }
     else {
       COUT_N_EXIT("unsupported YCSB-A transaction record: " << buf);
     }

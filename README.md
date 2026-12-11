@@ -1,67 +1,58 @@
 # Arbiter
 
-Arbiter selects allocation sites with static evidence of cache-coherence risk
-and places their objects in local or CXL-attached NUMA memory.
-LLVM chooses the sites; jemalloc manages small objects; NUMA extent hooks
-control their backing pages. Selection is a heuristic, not hardware HITM sampling.
+Arbiter uses LLVM to select potentially shared allocations and place their objects in CXL memory to reduce cache-coherence costs.
 
-```text
-C++ -> LLVM IR -> score allocation sites -> rewrite selected calls
-    -> NUMA-bound jemalloc extents -> compare Local and CXL
-```
+## XIndex / YCSB-A results
 
-## Start here
+**Measured on 2026-12-11.** Each run loads 100M records and replays 400M transactions
+with 31 foreground threads and 1 background thread. Results are means of 3 runs
+per mode on a Xeon Gold 6548Y+, using CPU/DRAM/CXL nodes 0/0/2.
 
-| Question | Read |
+| Mode | Placement | Throughput (M tx/s) | Mean peak RSS (GiB) |
+|---|---|---:|---:|
+| Native | Original allocation calls, DRAM | 26.290 | 31.130 |
+| Local | Selected objects in DRAM arenas | 27.526 | 31.993 |
+| CXL | Selected objects in CXL arenas | 45.075 | 31.993 |
+
+Mean paired throughput changes are **CXL/Local +63.80%** and **CXL/Native +72.05%**.
+CXL peak RSS is **0.864 GiB higher than Native**. Throughput covers replay only;
+peak RSS covers the whole process. All 9 runs pass state and placement checks.
+See [results](docs/results.md) for the measurement details and source data.
+
+## Requirements
+
+| Component | Requirement |
 |---|---|
-| How does it work? Which code should I review? | [Architecture and code map](docs/overview.md) |
-| How do I build, run and validate it? | [Benchmark guide](docs/benchmarks.md) |
-| What improved, what did not, and why? | [Results and design history](docs/results.md) |
-| Which selection config should I use? | [Config guide](configs/hitm-seed/README.md) |
-| Where are the original measurements? | [Evidence index](results/README.md) |
+| System | Linux x86-64, DRAM/CXL NUMA nodes, at least 32 logical CPUs on the execution node |
+| Build | LLVM/Clang 18, CMake 3.20+, Ninja, C++17 development environment |
+| Libraries | libnuma, jemalloc 5, Intel oneMKL headers and libraries |
+| Tools | Bash, Python 3, numactl, GNU time, systemd user scopes, Git LFS, zstd |
+| Storage | About 26 GB for A traces, plus compressed files and the LFS cache |
 
-## Setup
-
-Linux, CMake 3.20+, Ninja, C++17, LLVM 18, libnuma, jemalloc 5 and Intel MKL
-are required for XIndex. The full A trace needs about 26 GB of uncompressed disk
-space plus the compressed package; protected runs use systemd user scopes.
-
-```sh
-sudo apt install cmake ninja-build make gcc clang-18 llvm-18-dev \
-  libnuma-dev libjemalloc-dev git-lfs zstd numactl
-
-git lfs install
-./scripts/setup-benchmarks.sh
-```
-
-Setup restores traces, builds the compiler/runtime and XIndex/GUPS, and runs
-short checks. MKL defaults to `/opt/intel/oneapi/mkl/latest`; see the
-[guide](docs/benchmarks.md#setup-and-data) for overrides and a manual build.
+Runs use a 64 GiB memory limit with swap disabled. NUMA binding and page-location
+queries must be permitted. MKL defaults to `/opt/intel/oneapi/mkl/latest`.
 
 ## Run
 
+From the repository root, with dependencies installed:
+
 ```sh
-./scripts/run-xindex-a-demo.sh   # A: 50% read / 50% update
+export PATH="/usr/lib/llvm-18/bin:$PATH"
+numactl --hardware
+./scripts/setup-benchmarks.sh
+./scripts/run-xindex-hitm-seed-replay.sh --check
+./scripts/run-xindex-a-demo.sh
 ```
 
-This command builds and runs Local once, then CXL once: 100M load records and
-one complete 400M-transaction pass per process. These are full runs, not smokes.
-Defaults use CPU/ordinary memory node 0 and CXL node 2.
-[B-tree and microbenchmark commands](docs/benchmarks.md#b-tree-and-coherence-microbenchmark)
-are separate because they use external source directories.
+Setup restores inputs and builds the binaries. The demo runs one full Local/CXL
+pair on nodes 0/0/2. The [benchmark guide](docs/benchmarks.md) covers repeated runs,
+other node settings and the coherence microbenchmark.
 
-## Current status
+## Documentation
 
-The runtime uses strict jemalloc arenas with mappings acquired on demand.
-There is no large reserved pool or allocation fallback; allocation failures
-preserve the supported C/C++ API contracts and report their cause.
-
-Active wrap-up validation covers **XIndex + YCSB-A**, including Native/Local/CXL
-throughput, peak process RSS and actual NUMA residency. The micro-only
-published-RMW weight is retired. A/F and other benchmark results remain
-historical evidence with their original revisions and policies. See the
-[results](docs/results.md) for versions, negative findings and measurement limits.
-
-Keep current behavior in the architecture guide, commands in the benchmark
-guide, and conclusions in the results guide. Add experiment data to `results/`
-and index it there instead of adding another narrative report.
+| Document | Contents |
+|---|---|
+| [Overview](docs/overview.md) | Modes and configuration |
+| [Architecture](docs/architecture.md) | Compiler and runtime implementation |
+| [Benchmarks](docs/benchmarks.md) | Build, run, validation and scripts |
+| [Results](docs/results.md) | Results from 2026-12-11 |
