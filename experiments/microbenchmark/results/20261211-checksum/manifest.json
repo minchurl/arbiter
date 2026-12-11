@@ -1,0 +1,19 @@
+{
+  "recorded_at": "2026-12-11T12:47:39.687765+09:00",
+  "benchmark_sha256": "f85c91df0e4c0367bf0c39844db2959353c04329ba8c2a3f65ffaf7bc67a5629",
+  "reference_sha256": "69e26141f2202cd2a512d4d143f613ea8435549071d87160520ff3305ad945a9",
+  "source_sha256": "35e13eecd4dccf97cb5750f40436c0e7823f77a5804e8c026857b75a9cc7d1b5",
+  "checker_sha256": "249a91b2369a08323a171d5178dee1ade98ee306399be0058125d7ac9cdd5f96",
+  "compile_command": [
+    "/home/shin/arbiter/.tools/llvm-18.1.8/bin/clang++",
+    "-std=c++17",
+    "-O2",
+    "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/11",
+    "/home/shin/arbiter/experiments/microbenchmark/diagnostics/serial_reference.cpp",
+    "-o",
+    "/home/shin/arbiter/experiments/microbenchmark/build/checksum-reference"
+  ],
+  "local_node": 0,
+  "cxl_node": 2,
+  "scope": "Single-worker exact checksum replay; diagnostic only. Historical 32-worker mixed checksums cannot be replayed."
+}

@@ -1,0 +1,22 @@
+[
+  "systemd-run",
+  "--user",
+  "--scope",
+  "--quiet",
+  "-p",
+  "MemoryMax=64G",
+  "-p",
+  "MemorySwapMax=0",
+  "--",
+  "timeout",
+  "--kill-after=10",
+  "180",
+  "numactl",
+  "--cpunodebind=0",
+  "--membind=0",
+  "/home/shin/arbiter/experiments/microbenchmark/build/checksum-reference",
+  "16",
+  "32",
+  "50",
+  "44940864"
+]

@@ -36,6 +36,8 @@ configs/boundaries.json        16 entries 전체 CXL, 256 entries 절반 CXL
 configs/smoke.json             작은 입력의 correctness/배치 진단
 build.py                      이 디렉터리의 소스로 빌드
 run.py                        반복 실행·검증·원자료·요약 저장
+check_checksum.py             단일 worker checksum 정답 대조, 기존 로그 재검사
+diagnostics/serial_reference.cpp  별도 순차 정답 계산 프로그램
 provenance.json                가져온 원문 파일의 출처와 SHA-256
 build/                        생성한 실행 파일·diff·assembly·build manifest
 results/                      실행 명령·로그·page 수·CSV·환경 manifest
@@ -119,6 +121,16 @@ numactl --cpunodebind=0 --membind=0 \
 처리량은 `operations / elapsed_seconds / 1e6`이다. 향상률은 **같은 round의 `(50% 처리량 / 0% 처리량 - 1) × 100`을 평균**한다. 초기화·페이지 검사·해제는 이 측정 구간에서 제외한다. `wall_seconds`는 그것들과 controller polling을 포함하므로 별도 지표다.
 
 8 GiB 배열은 시작 주소에 따라 2,097,153개의 4 KiB 페이지와 겹칠 수 있다. 50%에서는 약 1,048,576개의 CXL 페이지가 관측된다. allocator 로그의 `target_assigned_bytes`는 여유 extent 등을 포함한 backing budget 계산값이므로, 이를 CXL payload 크기로 해석하지 않는다.
+
+## Checksum 정답 대조
+
+```sh
+python3 experiments/microbenchmark/check_checksum.py
+```
+
+기존 성능 실행 파일을 그대로 사용해 단일 worker의 checksum과 별도 순차 reference가 계산한 정답을 비교한다. 16/256 entries, 읽기 0/50/100%, ballast CXL 0/50/100%, 최대 8 GiB payload를 포함한 15개 진단이다. 완료한 작업 수를 기준으로 재생하며 checksum과 쓰기 횟수가 다르면 실패한다. 이 진단은 성능 요약에 포함하지 않는다.
+
+기존 다중 worker의 `checksum`은 실행 순서에 따라 달라지는 값이며, 기존 `status=ok`는 checksum 정답 대조가 아닌 version·lock·epoch 검사 결과다. 검증 범위와 실제 대조 결과는 [결과 문서](RESULTS.md#checksum은-정답과-일치하는가)에 설명한다.
 
 ## 변경 내용 보기
 

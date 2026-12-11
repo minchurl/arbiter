@@ -77,6 +77,26 @@
 
 총 **22회 성능 실행**에서 correctness 검사와 전체 페이지 배치 검사가 통과했다. 실행 파일 hash는 모두 같았으며 swap과 감지된 외부 CPU 부하로 기각한 시도는 없었다. 별도로 읽기 0%·100% 입력과 잘못된 비율·worker 수·node 조합의 거부 동작도 확인했다. [추가 검사 기록](results/20261211-checks/semantic-checks.json), [전체 로그와 통계 대조 결과](results/20261211-checks/final-audit.json)
 
+## Checksum은 정답과 일치하는가
+
+**추가한 단일 worker 진단 15개에서 실제 checksum과 독립적으로 계산한 예상 checksum이 모두 일치했다.** 기존 성능 실행 파일을 재빌드하지 않고 그대로 실행했다. 이 진단은 성능 비교와 별도로 진행했으며 +19.02% 계산에 포함하지 않는다.
+
+| Table | Ballast | 읽기 비율 | CXL 배치 | 정답 대조 |
+|---|---|---|---|---|
+| 16 entries | 32 MiB | 0%, 50%, 100% | 각각 0%, 50%, 100% | **9/9 통과** |
+| 256 entries | 32 MiB | 50% | 0%, 50%, 100% | **3/3 통과** |
+| 16 entries | 8 GiB | 50% | 0%, 50%, 100% | **3/3 통과** |
+
+별도 [순차 reference](diagnostics/serial_reference.cpp)는 benchmark 함수를 호출하지 않는다. 자체 배열을 만들고 초기 seed부터 데이터를 재생성한 뒤, 실제 실행이 완료한 작업 수만큼 단일 worker의 읽기·쓰기를 순서대로 계산한다. 그 결과의 checksum과 쓰기 횟수를 실제 실행의 출력과 비교했다. 예를 들어 8 GiB·50% CXL 진단은 실제와 예상 checksum이 모두 `0x7c5e433fc7622ff4`였다. [15개 대조 결과](results/20261211-checksum/checks.csv), [검증 요약](results/20261211-checksum/summary.json)
+
+기존 성능 실행의 `checksum`은 **각 worker가 읽은 table 값과 ballast 값을 더한 64-bit 합을, worker 사이에서 XOR한 값**이다. 덧셈의 overflow는 unsigned 정수의 modulo 2⁶⁴ 연산이다. 두 실행의 완료 작업 수가 다르면 checksum도 달라지며, 32개 worker가 동시에 쓰는 경우에는 같은 작업 수라도 읽힌 table 값이 실행 순서에 따라 달라질 수 있다. 따라서 DRAM과 CXL 실행의 checksum이 서로 같은지를 검사하는 것은 올바른 기준이 아니다.
+
+기존 `validation: status=ok`는 **남은 lock이 없는지, version 합이 쓰기 횟수와 같은지, worker별 epoch가 완료 작업 수와 같은지**를 검사한 결과다. 예상 checksum과 비교한 결과는 아니다. 특히 `reads`는 `ops − writes`로 출력하므로 `reads + writes = ops` 자체는 독립적인 정확성 증거가 아니다.
+
+이번 재검사에서도 기존 22개 로그의 불변식·배치 검사가 통과했고, 원자료에서 다시 계산한 향상률은 동일했다. 다만 과거 32-worker 혼합 실행은 각 읽기의 실행 순서를 기록하지 않았으므로 그 checksum의 정답을 사후에 재생할 수 없다. **확인된 결론은 기존 불변식 검사와 추가 15개 단일 worker 정답 대조에서 오류가 없다는 것**이다. 모든 동시 실행 순서의 정확성을 증명한 것은 아니다. [기존 로그의 재검사 기록](results/20261211-checksum/archived-invariants.json)
+
+재실행 명령은 `python3 experiments/microbenchmark/check_checksum.py`다. 실제 executable의 hash, reference 소스·실행 파일의 hash, 각 실행 명령과 원본 로그를 별도 결과 디렉터리에 보관한다.
+
 ## 코드와 script에서 달라진 부분
 
 | 파일 | 역할 |
