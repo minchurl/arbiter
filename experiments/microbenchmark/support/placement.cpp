@@ -19,8 +19,10 @@ static void fail(const char* action) {
 void configure_placement(const PlacementConfig& cfg) {
     if (numa_available() < 0 || cfg.local_node == cfg.cxl_node ||
         (cfg.table_node != cfg.local_node && cfg.table_node != cfg.cxl_node) ||
-        (cfg.ballast_percent != 0 && cfg.ballast_percent != 50 && cfg.ballast_percent != 100)) {
-        std::fprintf(stderr, "placement needs distinct local/CXL nodes, table on either node, and percent 0/50/100\n");
+        cfg.ballast_percent > 100 ||
+        (cfg.stripe_pages && (cfg.stripe_pages < 16 || cfg.stripe_pages > 4096)) ||
+        (!cfg.stripe_pages && cfg.ballast_percent != 0 && cfg.ballast_percent != 50 && cfg.ballast_percent != 100)) {
+        std::fprintf(stderr, "placement needs distinct nodes; percent 0/50/100 or 0..100 with stripe_pages=16..4096\n");
         std::exit(2);
     }
     for (int node : {cfg.local_node, cfg.cxl_node})
@@ -31,15 +33,18 @@ void configure_placement(const PlacementConfig& cfg) {
     char node[32];
     std::snprintf(node, sizeof(node), "%d", cfg.cxl_node);
     if (setenv("ARBITER_TARGET_NODE", node, 1)) fail("setenv");
+    char stripe[32];
+    std::snprintf(stripe, sizeof(stripe), "%u", cfg.stripe_pages);
+    if (setenv("ARBITER_PLACEMENT_STRIPE_PAGES", stripe, 1)) fail("setenv stripe");
     // Site 4 is the table; keeping the original target policy preserves the
     // historical CXL table. Site 5 is ballast, configured before first touch.
     if (cfg.table_node == cfg.local_node &&
         arbiter_set_site_placement(4, cfg.local_node, 0, 0)) fail("table plan");
     if (arbiter_set_site_placement(5, cfg.local_node, cfg.ballast_percent, cfg.ballast_cap))
         fail("ballast plan");
-    std::printf("experiment: local_node=%d cxl_node=%d table_node=%d ballast_cxl_percent=%u cap_bytes=%llu verify_pages=%d\n",
+    std::printf("experiment: local_node=%d cxl_node=%d table_node=%d ballast_cxl_percent=%u cap_bytes=%llu verify_pages=%d stripe_pages=%u\n",
                 cfg.local_node, cfg.cxl_node, cfg.table_node, cfg.ballast_percent,
-                static_cast<unsigned long long>(cfg.ballast_cap), cfg.verify_pages);
+                static_cast<unsigned long long>(cfg.ballast_cap), cfg.verify_pages, cfg.stripe_pages);
 }
 
 void verify_placement(const char* phase, const char* name, void* pointer,

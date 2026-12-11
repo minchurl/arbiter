@@ -1,0 +1,3 @@
+experiment: local_node=0 cxl_node=2 table_node=2 ballast_cxl_percent=90 cap_bytes=18446744073709551615 verify_pages=0 stripe_pages=512
+allocation: object=ballast site=5 bytes=134217728 pointer=0x7fa32ea002c0 alignment=16
+pages: phase=after object=ballast bytes=134217728 pages=32769 page_size=4096 local_pages=3277 cxl_pages=29492 order_hash=c24cebf87fe28d5f

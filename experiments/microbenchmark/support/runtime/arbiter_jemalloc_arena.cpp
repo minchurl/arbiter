@@ -58,7 +58,7 @@ struct Extent {
 // destructors; freed objects/extents are reused by jemalloc until process exit.
 struct Arena : extent_hooks_t {
   int node;
-  size_t pageSize, alignment;
+  size_t pageSize, alignment, stripePages = 0;
   bitmask *mask;
   bool reportEnabled;
   std::atomic<Site *> sites[kMaxSiteId + 1]{};
@@ -99,6 +99,27 @@ struct Arena : extent_hooks_t {
     size_t targetPages = std::min<uint64_t>(available, pages);
     if (!targetPages)
       return true;
+    if (stripePages && plan.percent != 100) {
+      // Every window gets its weighted share, before any user data is touched.
+      // Cumulative rounding prevents rounding error from accumulating per window.
+      auto quota = [&](size_t count) -> size_t {
+        return (count / 100) * plan.percent + (count % 100) * plan.percent / 100;
+      };
+      size_t remaining = targetPages;
+      for (size_t first = 0; first < pages && remaining; first += stripePages) {
+        size_t last = first + std::min(stripePages, pages - first);
+        size_t count = std::min(remaining, quota(last) - quota(first));
+        if (!count) continue;
+        void* start = static_cast<char*>(ptr) + first * pageSize;
+        if (mbind(start, count * pageSize, MPOL_BIND, mask->maskp, mask->size + 1, 0)) {
+          fail("mbind-weighted-stripe", errno);
+          return false;
+        }
+        remaining -= count;
+        charged += count * pageSize;
+      }
+      return true;
+    }
     if (plan.percent == 50) {
       // An odd-length interleaved range may put its extra page on either
       // node. Charge the ceiling so the budget is always an upper bound.
@@ -237,6 +258,17 @@ Arena *Arena::create() {
   arena->node = node;
   arena->pageSize = page;
   arena->alignment = alignment;
+  if (const char* raw = std::getenv("ARBITER_PLACEMENT_STRIPE_PAGES")) {
+    errno = 0;
+    unsigned long count = std::strtoul(raw, &end, 10);
+    if (!*raw || errno || *end || (count && (count < 16 || count > 4096))) {
+      numa_free_nodemask(arena->mask);
+      delete arena;
+      fail("config-stripe-pages", EINVAL);
+      return nullptr;
+    }
+    arena->stripePages = count;
+  }
   arena->reportEnabled = report && std::strcmp(report, "1") == 0;
   arena->alloc = mapExtent;
   arena->split = splitExtent;
@@ -393,7 +425,7 @@ AllocationError arenaError() { return lastError; }
 
 int setSitePlacement(uint32_t id, int localNode, unsigned percent,
                      uint64_t limit) {
-  if (id > kMaxSiteId || (percent != 0 && percent != 50 && percent != 100) ||
+  if (id > kMaxSiteId || percent > 100 ||
       localNode < 0 || numa_available() < 0 || localNode > numa_max_node() ||
       !numa_bitmask_isbitset(numa_all_nodes_ptr, localNode)) {
     errno = EINVAL;
@@ -402,6 +434,10 @@ int setSitePlacement(uint32_t id, int localNode, unsigned percent,
   Arena *arena = getArena();
   if (!arena)
     return -1;
+  if (!arena->stripePages && percent != 0 && percent != 50 && percent != 100) {
+    errno = EINVAL;
+    return -1;
+  }
   std::lock_guard<std::mutex> lock(arena->siteMutex);
   if (arena->sites[id].load(std::memory_order_acquire) ||
       arena->placements.count(id)) {

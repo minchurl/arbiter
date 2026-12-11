@@ -33,6 +33,7 @@ void initialize() {
     placement.cxl_node = option("MICRO_CXL_NODE", 2);
     placement.table_node = option("MICRO_TABLE_NODE", 2);
     placement.ballast_percent = option("MICRO_BALLAST_CXL_PERCENT", 0);
+    placement.stripe_pages = option("MICRO_PLACEMENT_STRIPE_PAGES", 0);
     const int check = option("MICRO_CHECK_PAGES_AFTER", 1);
     if (check > 1) { std::fprintf(stderr, "MICRO_CHECK_PAGES_AFTER must be 0 or 1\n"); std::exit(2); }
     placement.check_pages_after = check;

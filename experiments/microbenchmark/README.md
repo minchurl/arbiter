@@ -1,5 +1,7 @@
 # 원본 Microbenchmark의 allocation만 변경한 실험
 
+최신 [0~100% 단일 실행 비교](SWEEP_RESULTS.md)는 **40%에서 +1.32%**, 80/90/100%에서 각각 **−46.50% / −50.41% / −53.37%**였다. 각 비율 30초 × 1회이며, 모든 비교는 이번 sweep의 0%를 기준으로 한다.
+
 현재 실험은 **제공된 원문을 그대로 실행하고 메모리 할당·해제 연결만 변경**한다. `original`과 `baseline`은 byte 단위로 같고, `modified`의 차이는 헤더 한 줄과 할당·해제 네 문장뿐이다. 결과는 [RESULTS.md](RESULTS.md)에 기록한다.
 
 원본 루프로 다시 측정한 16-entry·8 GiB·32-worker 조건은 ballast 0% **75.751 Mops/s**, 50% **74.288 Mops/s**, 쌍별 평균 **−1.92%**였다(30초 × 5쌍). 이전의 향상은 이번 원본 설정에서 재현되지 않았다.
@@ -37,10 +39,13 @@
 | DRAM·CXL node | `local_node`, `cxl_node` | `MICRO_LOCAL_NODE`, `MICRO_CXL_NODE` |
 | Table 위치 | `table_node` | `MICRO_TABLE_NODE` |
 | Ballast CXL 비율 | `ballast_percent: [0, 50]` | `MICRO_BALLAST_CXL_PERCENT` |
+| 비율별 구간 배치 | `stripe_pages: 512` | `MICRO_PLACEMENT_STRIPE_PAGES` |
 
 Entry 크기와 epoch 구현은 원문의 32 B와 `fetch_add`로 고정한다. 기존 `--entry-bytes`, `--epoch-store` 빌드 옵션은 현재 경로에서 사용하지 않는다. 새 배치 CLI도 benchmark에 추가하지 않는다.
 
-50%는 `MPOL_INTERLEAVE`로 DRAM/CXL 페이지를 번갈아 배치한다. 할당마다 확률적으로 node를 선택하는 구현이 아니다. 주 비교는 table을 CXL에 고정하고 ballast만 0% 대 50%로 바꾼다. 따라서 여기서 0%는 table까지 DRAM이라는 뜻이 아니다.
+기존 `confirm.json`의 50%는 `MPOL_INTERLEAVE`로 DRAM/CXL 페이지를 번갈아 배치한다. 할당마다 확률적으로 node를 선택하는 구현이 아니다. 주 비교는 table을 CXL에 고정하고 ballast만 0% 대 50%로 바꾼다. 따라서 여기서 0%는 table까지 DRAM이라는 뜻이 아니다.
+
+**0~100%를 10% 간격으로 한 번씩 비교하려면 `configs/sweep.json`을 사용한다.** 이 설정은 `stripe_pages: 512`로 2 MiB 구간마다 요청 비율을 나눠 배치하며, 모든 비율에 같은 정책을 적용한다. 기존 페이지 단위 interleave와 구분한 결과는 [SWEEP_RESULTS.md](SWEEP_RESULTS.md)에 있다. `retry_on_load: false`이므로 부하가 감지되어도 재실행하지 않고 표시만 한다.
 
 ## 빌드와 실행
 
@@ -55,6 +60,10 @@ python3 experiments/microbenchmark/run.py \
 python3 experiments/microbenchmark/check_checksum.py
 python3 experiments/microbenchmark/run.py \
   --config experiments/microbenchmark/configs/confirm.json
+
+# 0, 10, 20, ..., 100% 각각 한 번씩 비교한다.
+python3 experiments/microbenchmark/run.py \
+  --config experiments/microbenchmark/configs/sweep.json
 
 # 필요한 경우 별도 경계 조건도 실행한다.
 python3 experiments/microbenchmark/run.py \

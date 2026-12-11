@@ -105,6 +105,7 @@ def validate(log, config, case, percent, diagnostic, build):
     for name in ['local_node', 'cxl_node', 'table_node']:
         assert int(options[name]) == config[name]
     assert int(options['ballast_cxl_percent']) == percent
+    assert int(options.get('stripe_pages', 0)) == config.get('stripe_pages', 0)
     assert int(workload['victims']) == config['victims'] and workload['mode'] == 'none'
     assert workload['noise'].startswith('0(')
     assert int(sizes['table_size']) == case['table_size'] and sizes['ballast'] == f"{config['ballast_mib']}MB"
@@ -128,12 +129,14 @@ def validate(log, config, case, percent, diagnostic, build):
         elif percent in (0, 100):
             assert (local if percent == 0 else cxl) == total
         else:
-            assert abs(cxl - total / 2) <= 1
+            tolerance = config.get('stripe_pages', 0) or 1
+            assert abs(cxl - total * percent / 100) <= tolerance
     return dict(operations=ops, seconds=seconds, mops=ops / seconds / 1e6,
                 checksum=hex(checksum),
                 table_cxl_pages=int(pages['after', 'table']['cxl_pages']),
                 ballast_pages=int(pages['after', 'ballast']['pages']),
                 ballast_cxl_pages=int(pages['after', 'ballast']['cxl_pages']),
+                observed_ballast_percent=100 * int(pages['after', 'ballast']['cxl_pages']) / int(pages['after', 'ballast']['pages']),
                 target_assigned_bytes=int(plan['target_assigned_bytes']), placement_valid=True)
 
 
@@ -148,14 +151,15 @@ def summarize(rows):
             if not rounds:
                 continue
             changes = [(treatment[i]['mops'] / baseline[i]['mops'] - 1) * 100 for i in rounds]
-            samples = sorted(statistics.mean(s) for s in itertools.product(changes, repeat=len(changes)))
+            samples = sorted(statistics.mean(s) for s in itertools.product(changes, repeat=len(changes))) if len(rounds) > 1 else []
             summary.append(dict(case=name, ballast_percent=percent, pairs=len(rounds),
                                 baseline_mops=statistics.mean(baseline[i]['mops'] for i in rounds),
                                 treatment_mops=statistics.mean(treatment[i]['mops'] for i in rounds),
                                 paired_change_percent=statistics.mean(changes), positive_pairs=sum(x > 0 for x in changes),
                                 min_pair_percent=min(changes), max_pair_percent=max(changes),
-                                bootstrap95_low=samples[int(len(samples) * .025)],
-                                bootstrap95_high=samples[min(len(samples) - 1, int(len(samples) * .975))]))
+                                bootstrap95_low=samples[int(len(samples) * .025)] if samples else None,
+                                bootstrap95_high=samples[min(len(samples) - 1, int(len(samples) * .975))] if samples else None,
+                                host_contaminated=any(baseline[i].get('host_contaminated', False) or treatment[i].get('host_contaminated', False) for i in rounds)))
     return summary
 
 
@@ -182,11 +186,16 @@ def main():
     assert 1 <= config['victims'] <= 256 and 0 <= config['read_percent'] <= 100 and config['ballast_mib'] > 0
     assert config['table_node'] in (config['local_node'], config['cxl_node'])
     assert 0 <= config['quiet_seconds'] <= 60 and config['max_foreign_cpu_cores'] > 0
+    stripe = config.get('stripe_pages', 0)
+    assert stripe == 0 or 16 <= stripe <= 4096
+    assert isinstance(config.get('retry_on_load', True), bool)
     assert len({c['name'] for c in config['cases']}) == len(config['cases'])
     for case in config['cases']:
         assert re.fullmatch(r'[a-zA-Z0-9_-]+', case['name'])
         assert case['table_size'] > 0 and case['seconds'] > 0 and 1 <= case['rounds'] <= 6
-        assert 0 in case['ballast_percent'] and set(case['ballast_percent']) <= {0, 50, 100}
+        assert 0 in case['ballast_percent']
+        assert all(isinstance(x, int) and 0 <= x <= 100 for x in case['ballast_percent'])
+        assert stripe or set(case['ballast_percent']) <= {0, 50, 100}
         assert len(set(case['ballast_percent'])) == len(case['ballast_percent'])
     assert sha(binary) == build['binary_sha256'], 'Binary changed since build'
     # The experiment is source-contained: changing its sources requires a rebuild.
@@ -203,7 +212,9 @@ def main():
                     build=build, runner_sha256=sha(Path(__file__)),
                     placement_check='Full-object page query in deallocation wrapper AFTER original timing and thread join.',
                     validation_scope='Configuration, placement, result format only. Original loop has no version/write/epoch correctness assertions.',
-                    protocol='Original 32-byte entries, epoch fetch_add, volatile/CAS/read semantics preserved. Fixed duration, alternate order, paired ratios. No migration.')
+                    protocol='Original 32-byte entries, epoch fetch_add, volatile/CAS/read semantics preserved. Fixed duration, configured order (reversed on even rounds). No migration.',
+                    placement_policy='weighted fixed-size windows' if stripe else 'historical 0/50/100 interleave',
+                    single_attempt_per_condition=not config.get('retry_on_load', True))
     for name, command in [('numa', ['numactl', '--hardware']), ('cpu', ['lscpu']), ('kernel', ['uname', '-a'])]:
         manifest[name] = subprocess.check_output(command, text=True)
     for key, path in [('numa_balancing', '/proc/sys/kernel/numa_balancing'),
@@ -217,7 +228,8 @@ def main():
         for round_id in range(1, case['rounds'] + 1):
             order = case['ballast_percent'] if round_id % 2 else list(reversed(case['ballast_percent']))
             for percent in order:
-                for attempt in range(1, 4):
+                retry_on_load = config.get('retry_on_load', True)
+                for attempt in range(1, 4 if retry_on_load else 2):
                     wait_quiet(config['quiet_seconds'], config['max_foreign_cpu_cores'])
                     stem = out / f"{case['name']}-r{round_id}-p{percent}-a{attempt}"
                     command = ['systemd-run', '--user', '--scope', '--quiet', '-p', 'MemoryMax=64G', '-p', 'MemorySwapMax=0', '--',
@@ -229,7 +241,8 @@ def main():
                                '--ballast-mb', str(config['ballast_mib']), '--read-pct', str(config['read_percent'])]
                     placement_env = {'ARBITER_ARENA_REPORT': '1', 'MICRO_LOCAL_NODE': str(config['local_node']),
                                      'MICRO_CXL_NODE': str(config['cxl_node']), 'MICRO_TABLE_NODE': str(config['table_node']),
-                                     'MICRO_BALLAST_CXL_PERCENT': str(percent), 'MICRO_CHECK_PAGES_AFTER': '1'}
+                                     'MICRO_BALLAST_CXL_PERCENT': str(percent), 'MICRO_CHECK_PAGES_AFTER': '1',
+                                     'MICRO_PLACEMENT_STRIPE_PAGES': str(stripe)}
                     env.update(placement_env)
                     assert sha(binary) == build['binary_sha256'], 'Executable changed during suite'
                     stem.with_suffix('.command.json').write_text(json.dumps(dict(command=command, environment=placement_env, binary_sha256=sha(binary)), indent=2) + '\n')
@@ -258,12 +271,14 @@ def main():
                     measured = validate(log, config, case, percent, args.diagnostic, build)
                     rss, swaps = map(int, stem.with_suffix('.time').read_text().split())
                     assert swaps == 0, 'Swap during benchmark'
-                    if busy:
+                    if busy and retry_on_load:
                         print('Rejected concurrent CPU load; keeping raw attempt:', busy, flush=True)
                         continue
+                    if busy:
+                        print('Concurrent CPU load detected; marking this point without rerunning (single-attempt setting).', flush=True)
                     row = dict(case=case['name'], table_size=case['table_size'], round=round_id, ballast_percent=percent,
                                attempt=attempt, **measured, wall_seconds=wall, peak_rss_kib=rss, swaps=swaps,
-                               diagnostic=args.diagnostic)
+                               diagnostic=args.diagnostic, host_contaminated=bool(busy))
                     rows.append(row)
                     write_csv(out / 'runs.csv', rows)
                     print(f"  {row['mops']:.3f} Mops/s; CXL ballast pages {row['ballast_cxl_pages']}/{row['ballast_pages']}; placement OK", flush=True)

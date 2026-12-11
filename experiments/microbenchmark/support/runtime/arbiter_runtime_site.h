@@ -9,7 +9,9 @@ extern "C" {
 
 // Opt-in heap placement plan, configured before this site's first allocation.
 // mmap placement is unchanged. Repeated/late configuration returns EBUSY.
-// target_percent is 0 (local), 50 (interleave), or 100 (target first).
+// Default target_percent: 0 (local), 50 (interleave), 100 (target first).
+// With ARBITER_PLACEMENT_STRIPE_PAGES=16..4096, accept 0..100 and bind
+// a weighted portion of each window before first touch (no migration).
 // max_target_bytes caps page-rounded backing mappings, including allocator
 // metadata, for this site over its lifetime. UINT64_MAX means unlimited.
 // Exhausting the cap deliberately places further backing in local_node;

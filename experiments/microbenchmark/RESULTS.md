@@ -2,6 +2,8 @@
 
 2026년 12월 11일 · `experiment/microbenchmark`
 
+후속 [0~100%를 10% 간격으로 각 1회 비교한 결과](SWEEP_RESULTS.md)는 별도 문서에 있다. 이 문서는 앞선 0%/50% interleave 5쌍 비교 기록이다.
+
 **원본 worker를 그대로 사용하는 allocation-only 버전이다.** 이전에 사용한 동기화 수정 루프는 [별도 결과 문서](CORRECTED_RESULTS.md)와 `archive/corrected/`에 보관했다. 이전 +19.02%를 현재 원본 버전의 측정값으로 사용하지 않는다.
 
 ## 원본 루프의 측정 결과
