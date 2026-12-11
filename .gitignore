@@ -1,4 +1,5 @@
 build/
+!scripts/build/
 build-*/
 cmake-build-*/
 .tools/
@@ -21,6 +22,5 @@ benchmark/**/CMakeCache.txt
 benchmark/**/CMakeFiles/
 benchmark/**/cmake_install.cmake
 benchmark/**/*_log.txt
-benchmark/gups/gups
 benchmark/xindex/YCSB/xindex_dat/*.dat
 benchmark/xindex/YCSB/xindex_dat/*.tmp

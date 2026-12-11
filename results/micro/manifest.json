@@ -1,0 +1,124 @@
+{
+  "measurement_date": "2026-11-18",
+  "curated_on": "2026-12-11",
+  "source_revision": "3283208bdb40f980831bcbc36148a4e00478af61",
+  "scope": "64-byte/epoch-store layout confirmation with both corrected controls and supporting diagnostics; no performance rerun during cleanup",
+  "winner": "padded: 64-byte entries, epoch stores",
+  "controls": [
+    "corrected: 32-byte entries, epoch RMW",
+    "epoch-store: 32-byte entries, epoch stores"
+  ],
+  "workload": {
+    "victims": 32,
+    "table_size": 256,
+    "ballast_mb": 8192,
+    "read_pct": 50,
+    "noise": 0,
+    "noise_mode": "none"
+  },
+  "placement": {
+    "local_node": 0,
+    "cxl_node": 2,
+    "selected_object": "table (site 4)",
+    "unselected_object": "ballast (site 5), local in both modes"
+  },
+  "confirmation": {
+    "file": "confirm.csv",
+    "pairs_per_case": 3,
+    "seconds_per_process": 30,
+    "counters_enabled": false,
+    "rows": 18
+  },
+  "profile": {
+    "file": "profile.csv",
+    "pairs_per_case": 1,
+    "seconds_per_process": 15,
+    "counter_file": "counters.csv",
+    "rows": 6,
+    "counter_rows": 30,
+    "running_pct": 100
+  },
+  "address_samples": {
+    "file": "hitm-samples.csv",
+    "seconds_per_process": 10,
+    "period": 100003,
+    "variants": [
+      "corrected",
+      "padded"
+    ],
+    "events": [
+      "mem_load_l3_hit_retired.xsnp_fwd:upp",
+      "mem_load_retired.l3_miss:upp"
+    ],
+    "rows": 8
+  },
+  "policy": "measured-policy.config: retired published-RMW policy; current evidence-balanced micro builds can select no allocations",
+  "historical_case_runner_revision": "9ed6717",
+  "raw_logs": "Not tracked; original machine paths under build/micro-tuning/",
+  "limitations": "Layout evidence from historical binaries, not a performance claim for the current runtime/policy. Diagnostic runs are separate from confirmation timings. inputs.sha256 records historical artifacts, not files expected in this checkout.",
+  "files": {
+    "confirm.csv": {
+      "source_path": "results/coherence-tuning/20261118/confirm.csv",
+      "source_sha256": "b01d29051772771f0a57149f8226078c3808780c1e93d4f19f77d0cc5e0525a8",
+      "selection": "unchanged"
+    },
+    "confirm-cases.json": {
+      "source_path": "results/coherence-tuning/20261118/confirm-cases.json",
+      "source_sha256": "f3bb186e3d02a17325217aa6497502340d3c797dd74d49031b5ac96d66041409",
+      "selection": "unchanged"
+    },
+    "final-epoch-store-decisions.csv": {
+      "source_path": "results/coherence-tuning/20261118/final-epoch-store-decisions.csv",
+      "source_sha256": "f1df5d769f1e17a80f756b3f9569226e6108bd102c75e434798a3c9b9441ee42",
+      "selection": "unchanged"
+    },
+    "final-padded-decisions.csv": {
+      "source_path": "results/coherence-tuning/20261118/final-padded-decisions.csv",
+      "source_sha256": "0d0d1cc1f38dc052b035dcdb200255be35e6c29cef327791c1aa5bf806868860",
+      "selection": "unchanged"
+    },
+    "profile.csv": {
+      "source_path": "results/coherence-tuning/20261118/profile.csv",
+      "source_sha256": "b7e5f94d887ced04b92742a6996585af4ac580080f4593df5f51f668f7e37c06",
+      "selection": "case in corrected, epoch-store, padded; all recorded rows retained for these cases",
+      "source_rows": 10,
+      "retained_rows": 6
+    },
+    "counters.csv": {
+      "source_path": "results/coherence-tuning/20261118/counters.csv",
+      "source_sha256": "987703fa21b22b1e3879484c09d23de81c7f56017bc709f2a31a4148ad524b62",
+      "selection": "case in corrected, epoch-store, padded; all recorded rows retained for these cases",
+      "source_rows": 50,
+      "retained_rows": 30
+    },
+    "hitm-samples.csv": {
+      "source_path": "results/coherence-tuning/20261118/hitm-samples.csv",
+      "source_sha256": "d3e624b3649369e93da1e755b0a85bd5d1c965dd4a42ed94383716ad05c83564",
+      "selection": "variant in corrected, padded; both placements and both events retained",
+      "source_rows": 10,
+      "retained_rows": 8
+    },
+    "validation.csv": {
+      "source_path": "results/coherence-tuning/20261118/validation.csv",
+      "source_sha256": "61e25cfcaa08081e5f41949805dceef510e791e6b133d6bb1d48f1a6e3a8e00e",
+      "selection": "confirm/profile phases for corrected, epoch-store, padded; paired with retained runs",
+      "source_rows": 88,
+      "retained_rows": 24
+    },
+    "profile-cases.json": {
+      "source_path": "results/coherence-tuning/20261118/profile-cases.json",
+      "source_sha256": "47f900cc43b1d09405d071f7057b71fea317375113505cc90320b291c1e1135c",
+      "selection": "name in corrected, epoch-store, padded"
+    },
+    "inputs.sha256": {
+      "source_path": "results/coherence-tuning/20261118/inputs.sha256",
+      "source_sha256": "fed2574c93d0c46b46ffdf6c03eef2fac23b52ce70d2c80fc28e92cbc22b47d6",
+      "selection": "18 original hash entries for final three micro builds, their policy/toolchain/runtime and final adapter; machine paths unchanged"
+    },
+    "measured-policy.config": {
+      "source_path": "results/allocation-policy/published-rmw-20261118/retired-policy.config",
+      "source_sha256": "de7e64acaefaa76e3b675989f839fe0c15199b2df59b3db3cb335fb963cd7308",
+      "selection": "unchanged; frozen measurement input, not an active config"
+    }
+  }
+}

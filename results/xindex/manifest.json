@@ -1,0 +1,62 @@
+{
+  "orders": [
+    [
+      "native",
+      "local",
+      "cxl"
+    ],
+    [
+      "local",
+      "cxl",
+      "native"
+    ],
+    [
+      "cxl",
+      "native",
+      "local"
+    ]
+  ],
+  "hashes": {
+    "native": "3f20442960ea5411f1cf61e0f457b3647fd083dc1a92b2b1a46cc0acd9b139e7",
+    "local": "dfc583f6d920247e0ef96d8dbc6afe635b42e086f086dd69edbb087cdac7dfcb",
+    "cxl": "dfc583f6d920247e0ef96d8dbc6afe635b42e086f086dd69edbb087cdac7dfcb"
+  },
+  "guard": "Five quiet seconds before each run; reject overlap with a foreign process consuming more than one CPU core in a sampled interval after allowing two scheduler ticks of accounting precision. Per-process timestamps avoid proc-scan timing skew. Small background-service bursts remain ordinary host noise.",
+  "workload": "Unchanged YCSB-A: 100M load, complete 400M transactions, 31 foreground + 1 background",
+  "policy": "configs/hitm-seed.config; automatic seed selection; no companion/adaptive/partial placement",
+  "memory": "GNU time %M: whole-process peak RSS in KiB. Runtime residency: selected private heap pages, not whole-process RSS. No smaps walk or debugger in throughput runs.",
+  "source_commit": "535dc1c154dda8329607815f43647c630633e326",
+  "measurement_date": "2026-12-11",
+  "timezone": "Asia/Seoul",
+  "started_at": "2026-12-11T10:46:37.110179+09:00",
+  "finished_at": "2026-12-11T11:04:10.837849+09:00",
+  "performance_finished_at": "2026-12-11T11:00:05.671300+09:00",
+  "host": "Intel Xeon Gold 6548Y+; CPUs and ordinary memory on node 0, CXL on node 2",
+  "selected_site_ids": [
+    68,
+    71,
+    74,
+    90,
+    97,
+    98,
+    99,
+    100
+  ],
+  "live_site_ids": [
+    68,
+    71,
+    74
+  ],
+  "completed_runs": 9,
+  "retained_attempts": 10,
+  "rejected_attempts": 1,
+  "rejection_policy": "Only host-interference rejections; all attempts retained in raw.tar.gz. Validation failures abort the suite.",
+  "rss_diagnostics": 3,
+  "rss_diagnostics_in_throughput": false,
+  "checks": "Fresh compiler/runtime builds from the source commit and XIndex from that commit plus the recorded parser fix; both full input traces verified by SHA-256; all nine runs completed 400M operations with the same 4096-key digest; all selected private pages on the target node, with no query errors or allocation fallback.",
+  "source_status": "Source commit plus the packaged-trace metadata parser fix in source.patch. Compiler, runtime, scripts and active configs match the source commit. Documentation edits were uncommitted; exact source and binary hashes are in raw.tar.gz.",
+  "preflight_failures": 1,
+  "preflight_failure_reason": "The original parser rejected Maven/property/statistics metadata in the verified full trace. Explicit metadata handling was added and checked on all three modes, with unsupported transaction rejection retained. The initial aborted process is excluded from performance summaries.",
+  "swap_evidence": "MemorySwapMax=0 for all processes; all six diagnostic smaps snapshots report Swap=0. GNU time %W is not used as independent swap evidence.",
+  "limitations": "Three full runs per mode on one monitored shared host. Peak RSS covers the entire process. Memory snapshots come from separate diagnostic processes. No historical throughput pooling."
+}
