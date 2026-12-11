@@ -45,8 +45,8 @@ numactl --hardware
 ```
 
 Setup restores inputs and builds the binaries. The demo runs one full Local/CXL
-pair on nodes 0/0/2. The [benchmark guide](docs/benchmarks.md) covers repeated runs,
-other node settings and the coherence microbenchmark.
+pair on nodes 0/0/2. The [benchmark guide](docs/benchmarks.md) covers repeated runs
+and other node settings.
 
 ## Documentation
 

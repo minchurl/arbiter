@@ -148,5 +148,5 @@ Optional compiler/runtime checks:
   cmake --build "${BUILD_DIR}"
   ARBITER_BUILD_DIR="${BUILD_DIR}" ./scripts/check/smoke.sh
 
-Microbenchmark setup and manual checks: docs/benchmarks.md
+Manual checks: docs/benchmarks.md
 EOF

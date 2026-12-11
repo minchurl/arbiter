@@ -49,10 +49,3 @@ after rebuilding. To change weights, pass a separate config through
 
 Binding or allocation failures follow the API's failure contract without falling
 back to ordinary DRAM. Memory limits are enforced by the runner's cgroup.
-
-## Microbenchmark
-
-[configs/micro.config](../configs/micro.config) uses 64-byte entries and epoch
-stores. `ARBITER_MICRO_ENTRY_BYTES=32|64` and `ARBITER_MICRO_EPOCH_STORE=0|1`
-control these settings. The current policy selects zero micro allocation sites;
-check the decision CSV and `selected-objects.json` when changing the policy.
