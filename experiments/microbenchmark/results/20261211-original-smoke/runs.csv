@@ -1,4 +1,0 @@
-case,table_size,round,ballast_percent,attempt,operations,seconds,mops,checksum,table_cxl_pages,ballast_pages,ballast_cxl_pages,target_assigned_bytes,placement_valid,wall_seconds,peak_rss_kib,swaps,diagnostic
-smoke,16,1,0,1,25379136,1.0,25.379136,0x6cb95217ceb383c9,1,8193,0,0,True,1.582170481007779,38400,0,True
-smoke,16,1,50,1,28299328,1.0,28.299328,0xffbe1685c864946c,1,8193,4096,22020096,True,1.607166679983493,38400,0,True
-smoke,16,1,100,1,24046272,1.0,24.046272,0x7521b348d6cfa244,1,8193,8193,44040192,True,1.6079418459848966,38400,0,True

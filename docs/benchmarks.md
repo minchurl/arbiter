@@ -66,17 +66,24 @@ Commands for the [2026-12-11 results](results.md) are in the raw archive.
 
 ## Coherence microbenchmark
 
-For the table-size / ballast-fraction reproduction, use the self-contained
-[microbenchmark experiment](../experiments/microbenchmark/README.md). It vendors
-the supplied original, a byte-identical baseline, an allocation-only variant and
-the historical jemalloc backend. The original 32-byte entries, volatile/CAS
-worker and epoch fetch_add are preserved. Entry count remains an original CLI
-option; the runner passes ballast 0/50/100% placement through environment settings:
+The self-contained experiment has two explicitly named versions:
+[original](../experiments/microbenchmark/original.md) preserves the supplied
+32-byte-entry, volatile/CAS worker and epoch fetch_add with allocation-only
+integration; [modified](../experiments/microbenchmark/modified.md) is the earlier
+corrected worker, measured with 64-byte entries and epoch stores. Each document
+contains its own settings and results.
 
 ```sh
 python3 experiments/microbenchmark/build.py
-python3 experiments/microbenchmark/run.py --config experiments/microbenchmark/configs/confirm.json
+python3 experiments/microbenchmark/run.py original
+python3 experiments/microbenchmark/run.py modified
 ```
+
+The original defaults to a 0, 10, ..., 100% ballast CXL sweep; modified defaults
+to 0/50% with historical page interleaving. Both use one attempt per condition,
+30 seconds, 16 entries and 32 workers. Change entry count with `--entries`, or
+inspect the commands with `--dry-run`. Each invocation writes one JSON file
+under `experiments/microbenchmark/build/runs/`.
 
 This explicitly places the table and ballast; it does not exercise automatic
 compiler selection. The existing compiler-policy adapter below remains a
