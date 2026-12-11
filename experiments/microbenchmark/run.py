@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run paired placements using one binary; retain commands, logs and page checks."""
+"""Run allocation-only variants of the original loop; check placement, not correctness."""
 import argparse
 import csv
 from datetime import datetime
@@ -91,8 +91,6 @@ def single(log, prefix):
 
 def validate(log, config, case, percent, diagnostic, build):
     result = single(log, 'result: ')
-    check = single(log, 'validation: ')
-    layout = single(log, 'layout: ')
     options = single(log, 'experiment: ')
     workload = single(log, 'config: ')
     sizes = single(log, '  table_size=')
@@ -100,14 +98,10 @@ def validate(log, config, case, percent, diagnostic, build):
     seconds = float(result['elapsed'].removesuffix('s'))
     assert ops > 0 and ops % 64 == 0
     assert abs(seconds - case['seconds']) <= max(.5, case['seconds'] * .05)
-    assert check['status'] == 'ok' and int(check['writes']) == int(check['versions'])
-    assert int(check['reads']) + int(check['writes']) == ops
-    if config['read_percent'] in (0, 100):
-        assert int(check['reads' if config['read_percent'] == 0 else 'writes']) == 0
-    else:
-        assert abs(int(check['reads']) / ops - config['read_percent'] / 100) < .02
-    assert int(layout['entry_bytes']) == build['entry_bytes'] and layout['table_alignment'] == '0'
-    assert int(layout['epoch_store']) == build['epoch_store']
+    assert build['variant'] == 'original-allocation-only' and build['allocation_only_diff']
+    assert build['baseline_equals_original'] and build['entry_bytes'] == 32 and build['epoch_store'] == 0
+    checksum = int(result['checksum'], 16)
+    assert 0 <= checksum < (1 << 64)
     for name in ['local_node', 'cxl_node', 'table_node']:
         assert int(options[name]) == config[name]
     assert int(options['ballast_cxl_percent']) == percent
@@ -135,15 +129,12 @@ def validate(log, config, case, percent, diagnostic, build):
             assert (local if percent == 0 else cxl) == total
         else:
             assert abs(cxl - total / 2) <= 1
-        if diagnostic:
-            for key in ['pages', 'local_pages', 'cxl_pages', 'order_hash']:
-                assert pages['before', name][key] == row[key], 'Page placement changed'
     return dict(operations=ops, seconds=seconds, mops=ops / seconds / 1e6,
-                reads=int(check['reads']), writes=int(check['writes']),
+                checksum=hex(checksum),
                 table_cxl_pages=int(pages['after', 'table']['cxl_pages']),
                 ballast_pages=int(pages['after', 'ballast']['pages']),
                 ballast_cxl_pages=int(pages['after', 'ballast']['cxl_pages']),
-                target_assigned_bytes=int(plan['target_assigned_bytes']), valid=True)
+                target_assigned_bytes=int(plan['target_assigned_bytes']), placement_valid=True)
 
 
 def summarize(rows):
@@ -181,11 +172,12 @@ def main():
     p.add_argument('--config', type=Path, default=BASE / 'configs/confirm.json')
     p.add_argument('--binary', type=Path, default=BASE / 'build/microbenchmark')
     p.add_argument('--output', type=Path)
-    p.add_argument('--diagnostic', action='store_true', help='Before/after full page queries; throughput excluded from summaries')
+    p.add_argument('--diagnostic', action='store_true', help='Exclude these runs from performance summaries; page queries happen after timing')
     args = p.parse_args()
     config = json.loads(args.config.read_text())
     binary = args.binary.resolve()
     build = json.loads((binary.parent / 'build.json').read_text())
+    assert build['variant'] == 'original-allocation-only', 'Build the original allocation-only variant first'
     assert config['local_node'] != config['cxl_node']
     assert 1 <= config['victims'] <= 256 and 0 <= config['read_percent'] <= 100 and config['ballast_mib'] > 0
     assert config['table_node'] in (config['local_node'], config['cxl_node'])
@@ -204,13 +196,14 @@ def main():
     now = datetime.now(ZoneInfo('Asia/Seoul')).strftime('%Y%m%d-%H%M%S')
     out = (args.output or BASE / 'results' / (now + ('-diagnostic' if args.diagnostic else ''))).resolve()
     out.mkdir(parents=True, exist_ok=False)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('ARBITER_', 'XINDEX_', 'MALLOC_CONF'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('ARBITER_', 'MICRO_', 'XINDEX_', 'MALLOC_CONF'))}
     env['ARBITER_ARENA_REPORT'] = '1'
-    manifest = dict(recorded_at=datetime.now(ZoneInfo('Asia/Seoul')).isoformat(), config=config,
+    manifest = dict(variant=build['variant'], recorded_at=datetime.now(ZoneInfo('Asia/Seoul')).isoformat(), config=config,
                     diagnostic=args.diagnostic, binary=str(binary), binary_sha256=sha(binary),
                     build=build, runner_sha256=sha(Path(__file__)),
-                    placement_check='Exact full-object page query AFTER timing in every run. Diagnostics additionally query before.',
-                    protocol='Fixed-duration, alternate forward/reverse order, paired ratios. No migration; no hardware counters.')
+                    placement_check='Full-object page query in deallocation wrapper AFTER original timing and thread join.',
+                    validation_scope='Configuration, placement, result format only. Original loop has no version/write/epoch correctness assertions.',
+                    protocol='Original 32-byte entries, epoch fetch_add, volatile/CAS/read semantics preserved. Fixed duration, alternate order, paired ratios. No migration.')
     for name, command in [('numa', ['numactl', '--hardware']), ('cpu', ['lscpu']), ('kernel', ['uname', '-a'])]:
         manifest[name] = subprocess.check_output(command, text=True)
     for key, path in [('numa_balancing', '/proc/sys/kernel/numa_balancing'),
@@ -233,12 +226,13 @@ def main():
                                'numactl', '--cpunodebind=' + str(config['cpu_node']), '--membind=' + str(config['local_node']),
                                str(binary), '--victims', str(config['victims']), '--noise', '0', '--mode', 'none',
                                '--duration', str(case['seconds']), '--table-size', str(case['table_size']),
-                               '--ballast-mb', str(config['ballast_mib']), '--read-pct', str(config['read_percent']),
-                               '--local-node', str(config['local_node']), '--cxl-node', str(config['cxl_node']),
-                               '--table-node', str(config['table_node']), '--ballast-cxl-percent', str(percent),
-                               '--verify-pages' if args.diagnostic else '--check-pages-after']
+                               '--ballast-mb', str(config['ballast_mib']), '--read-pct', str(config['read_percent'])]
+                    placement_env = {'ARBITER_ARENA_REPORT': '1', 'MICRO_LOCAL_NODE': str(config['local_node']),
+                                     'MICRO_CXL_NODE': str(config['cxl_node']), 'MICRO_TABLE_NODE': str(config['table_node']),
+                                     'MICRO_BALLAST_CXL_PERCENT': str(percent), 'MICRO_CHECK_PAGES_AFTER': '1'}
+                    env.update(placement_env)
                     assert sha(binary) == build['binary_sha256'], 'Executable changed during suite'
-                    stem.with_suffix('.command.json').write_text(json.dumps(dict(command=command, environment={'ARBITER_ARENA_REPORT': '1'}, binary_sha256=sha(binary)), indent=2) + '\n')
+                    stem.with_suffix('.command.json').write_text(json.dumps(dict(command=command, environment=placement_env, binary_sha256=sha(binary)), indent=2) + '\n')
                     print(f"{case['name']} round {round_id} ballast {percent}% (attempt {attempt})", flush=True)
                     start = time.monotonic()
                     before = snapshot()
@@ -272,7 +266,7 @@ def main():
                                diagnostic=args.diagnostic)
                     rows.append(row)
                     write_csv(out / 'runs.csv', rows)
-                    print(f"  {row['mops']:.3f} Mops/s; CXL ballast pages {row['ballast_cxl_pages']}/{row['ballast_pages']}; validation OK", flush=True)
+                    print(f"  {row['mops']:.3f} Mops/s; CXL ballast pages {row['ballast_cxl_pages']}/{row['ballast_pages']}; placement OK", flush=True)
                     break
                 else:
                     raise RuntimeError('Three contaminated attempts; no accepted result for this condition')

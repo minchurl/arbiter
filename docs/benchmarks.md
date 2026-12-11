@@ -68,8 +68,10 @@ Commands for the [2026-12-11 results](results.md) are in the raw archive.
 
 For the table-size / ballast-fraction reproduction, use the self-contained
 [microbenchmark experiment](../experiments/microbenchmark/README.md). It vendors
-the supplied original, corrected baseline, placement variant and historical
-jemalloc backend. Entry count and ballast 0/50/100% placement are runtime options:
+the supplied original, a byte-identical baseline, an allocation-only variant and
+the historical jemalloc backend. The original 32-byte entries, volatile/CAS
+worker and epoch fetch_add are preserved. Entry count remains an original CLI
+option; the runner passes ballast 0/50/100% placement through environment settings:
 
 ```sh
 python3 experiments/microbenchmark/build.py

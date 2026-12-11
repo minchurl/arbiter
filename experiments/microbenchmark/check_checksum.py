@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Check archived invariants and compare the measured executable to a serial oracle.
+"""Compare the original allocation-only executable to a serial oracle.
 
 Single-worker replay uses the actual completed operation count, not wall time.
 These runs diagnose correctness and must never enter performance summaries.
 """
 import argparse
-import csv
 from datetime import datetime
 import hashlib
 import json
@@ -22,32 +21,6 @@ ROOT = BASE.parents[1]
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def check_archives():
-    checked = []
-    for name, expected in [('20261211-confirm', 10), ('20261211-boundaries', 12)]:
-        directory = BASE / 'results' / name
-        manifest = json.loads((directory / 'manifest.json').read_text())
-        rows = list(csv.DictReader((directory / 'runs.csv').open()))
-        if len(rows) != expected:
-            raise RuntimeError('Incomplete archived suite: ' + name)
-        for row in rows:
-            stem = directory / f"{row['case']}-r{row['round']}-p{row['ballast_percent']}-a{row['attempt']}"
-            log = stem.with_suffix('.log').read_text()
-            case = next(c for c in manifest['config']['cases'] if c['name'] == row['case'])
-            result = benchmark.validate(log, manifest['config'], case, int(row['ballast_percent']), False, manifest['build'])
-            for key in ['operations', 'reads', 'writes', 'ballast_cxl_pages']:
-                if result[key] != int(row[key]):
-                    raise RuntimeError('CSV differs from raw log: ' + str(stem))
-            checksum = int(benchmark.single(log, 'result: ')['checksum'], 16)
-            if not 0 <= checksum < (1 << 64):
-                raise RuntimeError('Invalid checksum format: ' + str(stem))
-            checked.append(dict(suite=name, case=row['case'], round=int(row['round']),
-                                ballast_percent=int(row['ballast_percent']), checksum=hex(checksum),
-                                invariant_checks='pass', checksum_oracle='unavailable: concurrent mixed reads/writes',
-                                raw_log_sha256=sha(stem.with_suffix('.log'))))
-    return checked
 
 
 def main():
@@ -70,11 +43,10 @@ def main():
     now = datetime.now(ZoneInfo('Asia/Seoul')).strftime('%Y%m%d-%H%M%S')
     output = (args.output or BASE / 'results' / (now + '-checksum')).resolve()
     output.mkdir(parents=True, exist_ok=False)
-    archived = check_archives()
-    (output / 'archived-invariants.json').write_text(json.dumps(archived, indent=2) + '\n')
-    print(f'Archived checks: {len(archived)}/22 passed. Concurrent checksums have no recorded oracle.', flush=True)
+    if build.get('variant') != 'original-allocation-only':
+        raise RuntimeError('Expected the original allocation-only executable')
 
-    env = {k: v for k, v in os.environ.items() if not k.startswith(('ARBITER_', 'XINDEX_', 'MALLOC_CONF'))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('ARBITER_', 'MICRO_', 'XINDEX_', 'MALLOC_CONF'))}
     env['ARBITER_ARENA_REPORT'] = '1'
     compiler = build['commands'][0][0]
     bundled = ROOT / '.tools/llvm-18.1.8/bin/clang++'
@@ -90,10 +62,10 @@ def main():
                     benchmark_sha256=sha(binary), reference_sha256=sha(oracle),
                     source_sha256=sha(source), checker_sha256=sha(Path(__file__)),
                     compile_command=compile_command, local_node=args.local_node, cxl_node=args.cxl_node,
-                    scope='Single-worker exact checksum replay; diagnostic only. Historical 32-worker mixed checksums cannot be replayed.')
+                    variant=build['variant'], scope='Original single-worker checksum replay; uint32 read threshold including 100-percent wrap retained. Not a concurrent correctness proof.')
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
-    # Read-only, write-only and mixed branches; both reported table sizes.
+    # Preserve the original endpoints (100 wraps to all writes), plus mixed reads.
     cases = [(16, 32, read, percent) for read in (0, 50, 100) for percent in (0, 50, 100)]
     cases += [(256, 32, 50, percent) for percent in (0, 50, 100)]
     # Also use the actual performance workload's 8 GiB payload.
@@ -104,7 +76,7 @@ def main():
         scoped = ['systemd-run', '--user', '--scope', '--quiet', '-p', 'MemoryMax=64G', '-p', 'MemorySwapMax=0', '--',
                   'timeout', '--kill-after=10', '180', 'numactl', '--cpunodebind=' + str(args.local_node),
                   '--membind=' + str(args.local_node), *command]
-        path.with_suffix('.command.json').write_text(json.dumps(scoped, indent=2) + '\n')
+        path.with_suffix('.command.json').write_text(json.dumps(dict(command=scoped, environment={k: v for k, v in env.items() if k.startswith(('ARBITER_', 'MICRO_'))}), indent=2) + '\n')
         with path.open('w') as log:
             process = subprocess.run(scoped, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=200)
         if process.returncode:
@@ -116,10 +88,12 @@ def main():
         print(label, flush=True)
         if sha(binary) != manifest['benchmark_sha256']:
             raise RuntimeError('Measured executable changed during checksum audit')
+        env.update({'MICRO_LOCAL_NODE': str(args.local_node), 'MICRO_CXL_NODE': str(args.cxl_node),
+                    'MICRO_TABLE_NODE': str(args.cxl_node), 'MICRO_BALLAST_CXL_PERCENT': str(percent),
+                    'MICRO_CHECK_PAGES_AFTER': '1'})
         log = capture([str(binary), '--victims', '1', '--noise', '0', '--mode', 'none', '--duration', '1',
-                       '--table-size', str(entries), '--ballast-mb', str(ballast_mib), '--read-pct', str(read),
-                       '--local-node', str(args.local_node), '--cxl-node', str(args.cxl_node), '--table-node', str(args.cxl_node),
-                       '--ballast-cxl-percent', str(percent), '--check-pages-after'], output / (label + '.actual.log'))
+                       '--table-size', str(entries), '--ballast-mb', str(ballast_mib), '--read-pct', str(read)],
+                      output / (label + '.actual.log'))
         config = dict(victims=1, ballast_mib=ballast_mib, read_percent=read, local_node=args.local_node,
                       cxl_node=args.cxl_node, table_node=args.cxl_node)
         actual = benchmark.validate(log, config, dict(table_size=entries, seconds=1), percent, False, build)
@@ -127,17 +101,17 @@ def main():
         reference = benchmark.single(capture([str(oracle), str(entries), str(ballast_mib), str(read),
                                              str(actual['operations'])], output / (label + '.reference.log')), 'reference: ')
         expected = int(reference['checksum'], 16)
-        if checksum != expected or actual['writes'] != int(reference['writes']):
+        if checksum != expected:
             raise RuntimeError(f'Checksum/reference mismatch: {label}, observed={checksum:#x}, expected={expected:#x}')
         row = dict(case=label, workers=1, table_size=entries, ballast_mib=ballast_mib, read_percent=read,
-                   ballast_percent=percent, operations=actual['operations'], writes=actual['writes'],
+                   ballast_percent=percent, operations=actual['operations'], reference_writes=int(reference['writes']),
                    checksum=hex(checksum), expected_checksum=hex(expected),
                    expected_table_sum=reference['table_sum'], expected_ballast_sum=reference['ballast_sum'],
                    ballast_cxl_pages=actual['ballast_cxl_pages'], status='pass', diagnostic=True)
         results.append(row)
         benchmark.write_csv(output / 'checks.csv', results)
-        print(f'  {checksum:#x} == {expected:#x}; writes={actual["writes"]}; PASS', flush=True)
-    summary = dict(archived_invariant_checks=len(archived), exact_checksum_checks=len(results),
+        print(f'  {checksum:#x} == {expected:#x}; PASS', flush=True)
+    summary = dict(variant=build['variant'], exact_checksum_checks=len(results),
                    mismatches=0, benchmark_sha256_unchanged=sha(binary) == manifest['benchmark_sha256'],
                    all_diagnostic=True, results=results)
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')

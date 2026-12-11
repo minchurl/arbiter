@@ -1,0 +1,20 @@
+{
+  "recorded_at": "2026-12-11T13:02:02.082861+09:00",
+  "benchmark_sha256": "e70ef2f364b64b603d23bc857631af5c03280e5fd59356546cca2cdb1c383ebc",
+  "reference_sha256": "9268ef39f357487f71cbb4e74cd6c4a3ffd630c261ee2570adb168d13c6c66c9",
+  "source_sha256": "3b48cb23400704ee000dc3401cc89a9bf4d6ea5265019f93c8d50841f3abc0c5",
+  "checker_sha256": "a97b0d4ef0a43cbbf52f452d5bfcc78441448634f7da5361576e2f1e2c47a07a",
+  "compile_command": [
+    "/home/shin/arbiter/.tools/llvm-18.1.8/bin/clang++",
+    "-std=c++17",
+    "-O2",
+    "--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/11",
+    "/home/shin/arbiter/experiments/microbenchmark/diagnostics/serial_reference.cpp",
+    "-o",
+    "/home/shin/arbiter/experiments/microbenchmark/build/checksum-reference"
+  ],
+  "local_node": 0,
+  "cxl_node": 2,
+  "variant": "original-allocation-only",
+  "scope": "Original single-worker checksum replay; uint32 read threshold including 100-percent wrap retained. Not a concurrent correctness proof."
+}

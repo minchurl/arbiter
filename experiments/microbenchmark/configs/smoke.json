@@ -1,9 +1,25 @@
 {
-  "description": "Short correctness/placement diagnostics, never performance evidence.",
-  "cpu_node": 0, "local_node": 0, "cxl_node": 2, "table_node": 2,
-  "victims": 4, "ballast_mib": 32, "read_percent": 50,
-  "quiet_seconds": 1, "max_foreign_cpu_cores": 1.0,
+  "description": "Original loop, 32 B entries and epoch fetch_add; allocation-only variant. Short correctness/placement diagnostics, never performance evidence.",
+  "cpu_node": 0,
+  "local_node": 0,
+  "cxl_node": 2,
+  "table_node": 2,
+  "victims": 4,
+  "ballast_mib": 32,
+  "read_percent": 50,
+  "quiet_seconds": 1,
+  "max_foreign_cpu_cores": 1.0,
   "cases": [
-    {"name": "smoke", "table_size": 16, "seconds": 1, "rounds": 1, "ballast_percent": [0, 50, 100]}
+    {
+      "name": "smoke",
+      "table_size": 16,
+      "seconds": 1,
+      "rounds": 1,
+      "ballast_percent": [
+        0,
+        50,
+        100
+      ]
+    }
   ]
 }

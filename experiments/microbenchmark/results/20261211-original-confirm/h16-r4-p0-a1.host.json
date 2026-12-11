@@ -1,0 +1,10 @@
+{
+  "contaminated": true,
+  "foreign_processes": [
+    {
+      "pid": 64623,
+      "name": "MainThread",
+      "cpu_cores": 1.1390210012244857
+    }
+  ]
+}

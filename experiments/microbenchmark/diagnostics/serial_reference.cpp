@@ -1,4 +1,4 @@
-// Independent sequential model for the benchmark's single-worker checksum.
+// Independent sequential model for the ORIGINAL single-worker checksum.
 // No benchmark headers, allocation backend, locks, epochs or worker function.
 #include <cstdint>
 #include <cstdio>
@@ -33,7 +33,8 @@ int main(int argc, char** argv) {
 
     uint64_t random = 0xCAFEBABE; // worker 0
     uint64_t table_sum = 0, ballast_sum = 0, writes = 0;
-    const uint64_t threshold = (uint64_t(read_percent) * (1ULL << 32)) / 100;
+    // Preserve the original uint32 threshold: read_percent=100 wraps to zero.
+    const uint32_t threshold = static_cast<uint32_t>((uint64_t(read_percent) * (1ULL << 32)) / 100);
     for (uint64_t operation = 0; operation < operations; ++operation) {
         const size_t entry = draw(random) % entries;
         const uint64_t decision = draw(random) >> 32;
