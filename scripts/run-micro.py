@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare matched native, selected-local and selected-CXL executables."""
+"""Compare native, selected-local and selected-CXL microbenchmark executables."""
 import argparse
 import csv
 import json
@@ -12,7 +12,7 @@ from statistics import mean
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BIN_DIR = ROOT / "build/arbiter-bench/btree-coherence"
+DEFAULT_BIN_DIR = ROOT / "build/arbiter-bench/micro"
 MODES = ("native", "local", "cxl")
 COLUMNS = ("benchmark", "round", "mode", "node", "operations", "seconds", "mops_per_s",
            "max_rss_kib", "arena_allocations", "arena_resident_bytes_at_exit", "swaps",
@@ -45,20 +45,16 @@ def measure(args, benchmark, mode, round_id):
     stem = args.result_dir / f"{benchmark}-{round_id}-{mode}"
     binary = args.bin_dir / f"{benchmark}-{'placed' if selected else 'native'}"
     command = [str(binary)]
-    if benchmark == "micro":
-        command += ["--victims", str(args.victims), "--noise", str(args.noise), "--mode", args.noise_mode,
-                    "--duration", str(args.duration), "--table-size", str(args.table_size),
-                    "--ballast-mb", str(args.ballast_mb), "--read-pct", str(args.read_pct)]
+    command += ["--victims", str(args.victims), "--noise", str(args.noise), "--mode", args.noise_mode,
+                "--duration", str(args.duration), "--table-size", str(args.table_size),
+                "--ballast-mb", str(args.ballast_mb), "--read-pct", str(args.read_pct)]
     env = {k: v for k, v in os.environ.items() if not k.startswith("ARBITER_")}
-    env.update(OMP_NUM_THREADS="32", OMP_DYNAMIC="FALSE")
     if selected:
         env.update(ARBITER_HEAP_BACKEND="arena", ARBITER_TARGET_NODE=str(node),
                    ARBITER_ARENA_STRICT="1",
                    ARBITER_ARENA_REPORT="1")
     fifos = []
     if getattr(args, "perf", None):
-        if benchmark != "micro":
-            raise ValueError("measurement-window perf control is implemented only for micro")
         control, ack = (stem.with_suffix(suffix).resolve() for suffix in (".ctl", ".ack"))
         for path in (control, ack):
             os.mkfifo(path)
@@ -102,38 +98,30 @@ def read_measurement(stem, benchmark, round_id, mode, node, local_node, duration
                      selected_objects, micro_config):
     log = stem.with_suffix(".log").read_text()
     checked_keys = ""
-    if benchmark == "btree":
-        result = fields(output_line(log, "btree-result "))
-        ops, seconds = int(result["lookups"]), float(result["seconds"])
-        checked_keys = int(result["checked"])
-        if ops != 600_000_000 or checked_keys != 4096:
-            raise ValueError("B-tree sampled lookup validation failed")
-        expected = {"keys": local_node, "pointers": local_node, "payload": local_node}
-    else:
-        config = fields(output_line(log, "config: "))
-        sizes = fields(output_line(log, "  table_size="))
-        mc = micro_config
-        object_bytes = dict(table=mc["table_size"] * mc["entry_bytes"], ballast=mc["ballast_mb"] << 20)
-        noise = 0 if mc["mode"] == "none" else mc["noise"] + (mc["mode"] == "combined")
-        if (config["victims"] != str(mc["victims"]) or config["mode"] != mc["mode"]
-                or config["noise"].split("(")[0] != str(noise)
-                or sizes["table_size"] != str(mc["table_size"])
-                or sizes["ballast"] != f"{mc['ballast_mb']}MB" or sizes["read_pct"] != str(mc["read_pct"])):
-            raise ValueError(f"unexpected coherence_noise configuration in {stem}.log")
-        result = fields(output_line(log, "result: "))
-        ops, seconds = int(result["total_ops"]), float(result["elapsed"].removesuffix("s"))
-        if ops % 64 or abs(seconds - duration) > max(1, duration * 0.05):
-            raise ValueError(f"unexpected microbenchmark count or duration: {result}")
-        expected = {"table": local_node}
-        if mc["ballast_mb"]:
-            expected["ballast"] = local_node
-        check = fields(output_line(log, "validation: "))
-        reads, writes = int(check["reads"]), int(check["writes"])
-        if (check["status"] != "ok" or int(check["versions"]) != writes or reads + writes != ops
-                or (mc["read_pct"] == 100 and writes) or (mc["read_pct"] == 0 and reads)):
-            raise ValueError("microbenchmark read/write validation failed")
-        if int(fields(output_line(log, "layout: "))["entry_bytes"]) != mc["entry_bytes"]:
-            raise ValueError("unexpected entry layout")
+    config = fields(output_line(log, "config: "))
+    sizes = fields(output_line(log, "  table_size="))
+    mc = micro_config
+    object_bytes = dict(table=mc["table_size"] * mc["entry_bytes"], ballast=mc["ballast_mb"] << 20)
+    noise = 0 if mc["mode"] == "none" else mc["noise"] + (mc["mode"] == "combined")
+    if (config["victims"] != str(mc["victims"]) or config["mode"] != mc["mode"]
+            or config["noise"].split("(")[0] != str(noise)
+            or sizes["table_size"] != str(mc["table_size"])
+            or sizes["ballast"] != f"{mc['ballast_mb']}MB" or sizes["read_pct"] != str(mc["read_pct"])):
+        raise ValueError(f"unexpected coherence_noise configuration in {stem}.log")
+    result = fields(output_line(log, "result: "))
+    ops, seconds = int(result["total_ops"]), float(result["elapsed"].removesuffix("s"))
+    if ops % 64 or abs(seconds - duration) > max(1, duration * 0.05):
+        raise ValueError(f"unexpected microbenchmark count or duration: {result}")
+    expected = {"table": local_node}
+    if mc["ballast_mb"]:
+        expected["ballast"] = local_node
+    check = fields(output_line(log, "validation: "))
+    reads, writes = int(check["reads"]), int(check["writes"])
+    if (check["status"] != "ok" or int(check["versions"]) != writes or reads + writes != ops
+            or (mc["read_pct"] == 100 and writes) or (mc["read_pct"] == 0 and reads)):
+        raise ValueError("microbenchmark read/write validation failed")
+    if int(fields(output_line(log, "layout: "))["entry_bytes"]) != mc["entry_bytes"]:
+        raise ValueError("unexpected entry layout")
     for obj in selected_objects:
         expected[obj] = node
     if ops <= 0 or seconds <= 0:
@@ -180,7 +168,7 @@ def read_measurement(stem, benchmark, round_id, mode, node, local_node, duration
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--benchmark", choices=("both", "btree", "micro"), default="both")
+    parser.add_argument("--benchmark", choices=("micro",), default="micro", help=argparse.SUPPRESS)
     parser.add_argument("--rounds", type=positive, default=3)
     parser.add_argument("--duration", type=positive, default=120, help="microbenchmark seconds per row")
     parser.add_argument("--victims", type=positive, default=32)
@@ -196,14 +184,12 @@ def main():
     parser.add_argument("--cxl-node", type=int, default=2)
     parser.add_argument("--bin-dir", type=Path, default=os.getenv("ARBITER_BENCH_BUILD_DIR", DEFAULT_BIN_DIR))
     parser.add_argument("--result-dir", type=Path, default=ROOT / "build/arbiter-bench" /
-                        datetime.now().strftime("btree-coherence-%Y%m%d-%H%M%S"))
+                        datetime.now().strftime("micro-%Y%m%d-%H%M%S"))
     args = parser.parse_args()
     if args.noise < 0 or args.noise > 256 or args.ballast_mb < 0 or args.victims > 256:
         parser.error("noise must be 0..256, victims 1..256, ballast non-negative")
     if len(set(args.modes)) != len(args.modes):
         parser.error("duplicate modes")
-    if args.perf and args.benchmark != "micro":
-        parser.error("--perf requires --benchmark micro")
     if args.local_node == args.cxl_node:
         parser.error("the two memory nodes must differ")
     args.bin_dir = args.bin_dir.resolve()
@@ -211,8 +197,6 @@ def main():
     args.entry_bytes = json.loads(layout_path.read_text())["entry_bytes"]
     objects_path = args.bin_dir / "selected-objects.json"
     args.selected_objects = json.loads(objects_path.read_text())
-    if args.selected_objects["btree"]:
-        parser.error("B-tree validation supports only the zero-selection policy")
     args.result_dir.mkdir(parents=True, exist_ok=False)
     (args.result_dir / "arguments.json").write_text(json.dumps(vars(args), default=str, indent=2) + "\n")
     print(f"Results: {args.result_dir}", flush=True)
@@ -220,7 +204,7 @@ def main():
         shutil.copyfile(args.bin_dir / artifact, args.result_dir / artifact)
     for report in args.bin_dir.glob("*-*.hitm-seed-sites.csv"):
         shutil.copyfile(report, args.result_dir / report.name)
-    benchmarks = ("btree", "micro") if args.benchmark == "both" else (args.benchmark,)
+    benchmarks = ("micro",)
     csv_path = args.result_dir / "runs.csv"
     with csv_path.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, COLUMNS, lineterminator="\n")

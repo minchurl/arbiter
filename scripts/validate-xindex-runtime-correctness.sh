@@ -14,6 +14,10 @@ BG="${XINDEX_CORRECTNESS_BG:-1}"
 CONFIG="${ARBITER_HITM_SEED_CONFIG:-${ROOT_DIR}/configs/hitm-seed/xindex-site68-71-ablation.config}"
 EXPECTED_RUNTIME_SITES="${XINDEX_EXPECTED_RUNTIME_SITES:-68,71}"
 WORKLOAD="${YCSB_TYPE:-a}"
+if [[ "${WORKLOAD}" != "a" ]]; then
+  echo "YCSB_TYPE must be a; F experiments are archived" >&2
+  exit 1
+fi
 
 TINFO_DIR="${ROOT_DIR}/.tools/libtinfo5-root/lib/x86_64-linux-gnu"
 LLVM_SHARED_DIR="${ROOT_DIR}/.tools/libllvm18-root/usr/lib/x86_64-linux-gnu"
@@ -53,6 +57,8 @@ exec > >(tee "${RESULT_DIR}/console.log") 2>&1
 echo "[validation] result_dir=${RESULT_DIR}"
 echo "[validation] config=${CONFIG} local_node=${LOCAL_NODE} cxl_node=${CXL_NODE} cpus=${CPU_LIST}"
 
+env LD_LIBRARY_PATH="${TOOL_LD_PATH}" \
+  cmake -S "${ROOT_DIR}" -B "${BUILD_DIR}" -DARBITER_BUILD_TESTS=ON
 env LD_LIBRARY_PATH="${TOOL_LD_PATH}" \
   cmake --build "${BUILD_DIR}" -j "$(nproc)"
 
@@ -174,30 +180,6 @@ if [[ -z "${native_digest}" || "${native_digest}" != "${local_digest}" ||
       "${native_digest}" != "${cxl_digest}" ]]; then
   echo "state digest mismatch: native=${native_digest} local=${local_digest} cxl=${cxl_digest}" >&2
   exit 1
-fi
-
-if [[ "${WORKLOAD}" == "f" ]]; then
-  # Explicit RMW records must behave identically to the A-trace UPDATE mapping.
-  explicit_tx="${RESULT_DIR}/explicit-f.dat"
-  awk '$1 == "UPDATE" {$1 = "READMODIFYWRITE"} {print}' "${TX_PATH}" >"${explicit_tx}"
-  run_native explicit-f "${explicit_tx}"
-  grep -qx "xindex-operation-count executed=${EXPECTED_OPERATIONS}" \
-    "${RESULT_DIR}/explicit-f.log"
-  grep -q 'xindex-state-validation .* failed_reads=0 ' \
-    "${RESULT_DIR}/explicit-f.log"
-  if [[ "$(digest "${RESULT_DIR}/explicit-f.log")" != "${native_digest}" ]]; then
-    echo "explicit RMW input differs from UPDATE-to-RMW mapping" >&2
-    exit 1
-  fi
-  grep -Eq '^   rmw: [1-9][0-9]*$' "${RESULT_DIR}/native.log"
-  for operation in read insert update rmw remove; do
-    native_count="$(grep -E "^[[:space:]]*${operation}: [0-9]+$" "${RESULT_DIR}/native.log")"
-    explicit_count="$(grep -E "^[[:space:]]*${operation}: [0-9]+$" "${RESULT_DIR}/explicit-f.log")"
-    if [[ "${native_count}" != "${explicit_count}" ]]; then
-      echo "explicit RMW input has a different ${operation} trace count" >&2
-      exit 1
-    fi
-  done
 fi
 
 echo "[validation] PASS digest=${native_digest} result_dir=${RESULT_DIR}"

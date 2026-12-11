@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-LOAD_RECORDS="${XINDEX_SCALE_LOAD_RECORDS:-100000}"
-TX_OPS="${XINDEX_SCALE_TX_OPS:-400000}"
+LOAD_RECORDS="${XINDEX_SCALE_LOAD_RECORDS:-100000000}"
+TX_OPS="${XINDEX_SCALE_TX_OPS:-400000000}"
 YCSB_TYPES="${YCSB_TYPES:-${YCSB_TYPE:-a}}"
 HITM_SEED_CONFIG="${ARBITER_HITM_SEED_CONFIG:-configs/hitm-seed/candidates/raw-046.config}"
 HITM_SEED_CONFIG_PATH="${HITM_SEED_CONFIG}"
@@ -16,13 +16,13 @@ BUILD_NAME="${CONFIG_NAME#xindex-}"
 
 RESULT_DIR="${RESULT_DIR:-${ROOT_DIR}/build/arbiter-bench/hitm-seed-${CONFIG_NAME}-${LOAD_RECORDS}-${TX_OPS}}"
 HITM_SEED_BUILD_DIR="${HITM_SEED_BUILD_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex-hitm-seed-${BUILD_NAME}}"
-XINDEX_SCALE_DATA_DIR="${XINDEX_SCALE_DATA_DIR:-${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_scale_${LOAD_RECORDS}_${TX_OPS}}"
-MEMORY_MAX="${MEMORY_MAX:-16G}"
+XINDEX_SCALE_DATA_DIR="${XINDEX_SCALE_DATA_DIR:-${XINDEX_DATA_DIR:-${ROOT_DIR}/benchmark/xindex/YCSB/xindex_dat}}"
+MEMORY_MAX="${MEMORY_MAX:-64G}"
 MEMORY_SWAP_MAX="${MEMORY_SWAP_MAX:-0}"
 USE_SYSTEMD_SCOPE="${USE_SYSTEMD_SCOPE:-1}"
 
 REPEATS="${REPEATS:-1}"
-XINDEX_FG="${XINDEX_FG:-8}"
+XINDEX_FG="${XINDEX_FG:-31}"
 XINDEX_BG="${XINDEX_BG:-1}"
 XINDEX_ITERATION="${XINDEX_ITERATION:-1}"
 XINDEX_DURATION_SECONDS="${XINDEX_DURATION_SECONDS:-0}"
@@ -34,7 +34,6 @@ RUN_NATIVE="${RUN_NATIVE:-1}"
 RUN_LOCAL="${RUN_LOCAL:-1}"
 RUN_TARGET="${RUN_TARGET:-1}"
 BUILD_BENCHMARKS="${BUILD_BENCHMARKS:-1}"
-PREPARE_SCALE_DATA="${PREPARE_SCALE_DATA:-1}"
 FAIL_FAST="${FAIL_FAST:-0}"
 ALTERNATE_PLACEMENT_ORDER="${ALTERNATE_PLACEMENT_ORDER:-0}"
 FIRST_PLACEMENT="${FIRST_PLACEMENT:-local}"
@@ -53,16 +52,16 @@ local allocation and target-node allocation inside a protected memory scope.
 
 Defaults:
   HITM-risk seed config:      configs/hitm-seed/candidates/raw-046.config
-  load records:       100000
-  transaction ops:    400000
+  load records:       100000000
+  transaction ops:    400000000
   workloads:          a
   repeats:            1
-  foreground threads: 8
+  foreground threads: 31
   background threads: 1
   execution:          one complete transaction-trace pass
   duration:           0 (no measured-duration cutoff)
   iterations:         1
-  MemoryMax:          16G
+  MemoryMax:          64G
   MemorySwapMax:      0
 
 Required for target runs:
@@ -72,11 +71,12 @@ Useful environment:
   ARBITER_HITM_SEED_CONFIG     sourced build-time HITM-risk seed config
   RESULT_DIR                result directory
   HITM_SEED_BUILD_DIR          HITM-risk seed build output directory
-  XINDEX_SCALE_LOAD_RECORDS scaled load records
-  XINDEX_SCALE_TX_OPS       scaled transaction operations
-  YCSB_TYPES                workload list, such as "a" or "a f"
+  XINDEX_SCALE_DATA_DIR     existing validated trace directory (no extraction)
+  XINDEX_SCALE_LOAD_RECORDS load records in the supplied trace
+  XINDEX_SCALE_TX_OPS       transaction operations in the supplied trace
+  YCSB_TYPES                a (the maintained workload)
   REPEATS                   default: 1
-  XINDEX_FG                 default: 8
+  XINDEX_FG                 default: 31
   XINDEX_BG                 default: 1
   XINDEX_ITERATION          full transaction-trace passes, default: 1
   XINDEX_DURATION_SECONDS   default: 0; positive values enable cyclic replay
@@ -84,10 +84,9 @@ Useful environment:
                            default: 0; sampling requires a positive duration
   ARBITER_CPU_NODE          default: 0
   ARBITER_MEM_NODE          default: 0
-  MEMORY_MAX               default: 16G
+  MEMORY_MAX               default: 64G
   MEMORY_SWAP_MAX          default: 0
   BUILD_BENCHMARKS         default: 1
-  PREPARE_SCALE_DATA       default: 1; set 0 only for validated existing traces
   FAIL_FAST               default: 0; stop after the first failed run
   FIRST_PLACEMENT         local or target; default: local
   COOLDOWN_SECONDS        default: 0; pause after every measured row
@@ -139,8 +138,8 @@ require_toggle() {
 
 require_positive_integer XINDEX_SCALE_LOAD_RECORDS "${LOAD_RECORDS}"
 for workload in ${YCSB_TYPES}; do
-  if [[ "${workload}" != "a" && "${workload}" != "f" ]]; then
-    echo "YCSB_TYPES supports a and f; B experiments are archived" >&2
+  if [[ "${workload}" != "a" ]]; then
+    echo "YCSB_TYPES supports a; F and B experiments are archived" >&2
     exit 1
   fi
 done
@@ -157,7 +156,6 @@ require_toggle RUN_NATIVE "${RUN_NATIVE}"
 require_toggle RUN_LOCAL "${RUN_LOCAL}"
 require_toggle RUN_TARGET "${RUN_TARGET}"
 require_toggle BUILD_BENCHMARKS "${BUILD_BENCHMARKS}"
-require_toggle PREPARE_SCALE_DATA "${PREPARE_SCALE_DATA}"
 require_toggle FAIL_FAST "${FAIL_FAST}"
 require_toggle ALTERNATE_PLACEMENT_ORDER "${ALTERNATE_PLACEMENT_ORDER}"
 require_toggle ARBITER_ARENA_STRICT "${ARENA_STRICT}"
@@ -269,7 +267,6 @@ EOF
       RUN_LOCAL="${RUN_LOCAL}" \
       RUN_TARGET="${RUN_TARGET}" \
       BUILD_BENCHMARKS="${BUILD_BENCHMARKS}" \
-      PREPARE_SCALE_DATA="${PREPARE_SCALE_DATA}" \
       FAIL_FAST="${FAIL_FAST}" \
       ALTERNATE_PLACEMENT_ORDER="${ALTERNATE_PLACEMENT_ORDER}" \
       FIRST_PLACEMENT="${FIRST_PLACEMENT}" \
@@ -304,24 +301,14 @@ export XINDEX_SCALE_LOAD_RECORDS="${LOAD_RECORDS}"
 export XINDEX_SCALE_TX_OPS="${TX_OPS}"
 export XINDEX_SCALE_DATA_DIR
 export YCSB_TYPES
-if [[ "${PREPARE_SCALE_DATA}" == "1" ]]; then
-  "${ROOT_DIR}/scripts/prepare-xindex-ycsb-scale-data.sh"
-else
-  for workload in ${YCSB_TYPES}; do
-    load_path="${XINDEX_SCALE_DATA_DIR}/xindex_load_ycsb_${workload}.dat"
-    tx_path="${XINDEX_SCALE_DATA_DIR}/xindex_transaction_ycsb_${workload}.dat"
-    if [[ "${workload}" == "f" && ! -s "${tx_path}" ]]; then
-      tx_path="${XINDEX_SCALE_DATA_DIR}/xindex_transaction_ycsb_a.dat"
-    fi
-    if [[ "${workload}" != "a" && ! -s "${load_path}" ]]; then
-      load_path="${XINDEX_SCALE_DATA_DIR}/xindex_load_ycsb_a.dat"
-    fi
-    if [[ ! -s "${load_path}" || ! -s "${tx_path}" ]]; then
-      echo "missing validated scaled trace with PREPARE_SCALE_DATA=0: ${load_path} or ${tx_path}" >&2
-      exit 1
-    fi
-  done
-fi
+for workload in ${YCSB_TYPES}; do
+  load_path="${XINDEX_SCALE_DATA_DIR}/xindex_load_ycsb_${workload}.dat"
+  tx_path="${XINDEX_SCALE_DATA_DIR}/xindex_transaction_ycsb_${workload}.dat"
+  if [[ ! -s "${load_path}" || ! -s "${tx_path}" ]]; then
+    echo "missing validated trace: ${load_path} or ${tx_path}" >&2
+    exit 1
+  fi
+done
 
 BUILD_CONFIG_COPY="${HITM_SEED_BUILD_DIR}/hitm-seed-build.config"
 if [[ "${BUILD_BENCHMARKS}" == "1" ]]; then

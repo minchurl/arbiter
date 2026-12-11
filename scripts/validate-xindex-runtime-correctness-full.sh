@@ -19,7 +19,7 @@ usage: scripts/validate-xindex-runtime-correctness-full.sh [--check] [--four-pai
 
 Runs a fail-closed XIndex correctness confirmation with the complete 100M-record
 load and 400M-transaction trace. Defaults to A and the Site 68+71 ablation.
-YCSB_TYPE=f selects read-modify-write; ARBITER_HITM_SEED_CONFIG selects a policy.
+ARBITER_HITM_SEED_CONFIG selects a policy; F experiments are archived.
 RUN_NATIVE=1 includes a native baseline. The default is one Local/CXL pair;
 --four-pairs runs the alternating four-pair confirmation.
 
@@ -95,14 +95,6 @@ grep -h '^xindex-operation-count ' "${RESULT_DIR}"/logs/*.log \
 if [[ "$(sort -u "${RESULT_DIR}/validation-operations.txt" | wc -l)" -ne 1 ]]; then
   echo "executed-operation counts differ across placements" >&2
   exit 1
-fi
-if [[ "${YCSB_TYPE:-a}" == "f" ]]; then
-  for log in "${RESULT_DIR}"/logs/*.log; do
-    grep -qx 'xindex-workload workload=f throughput_unit=logical-transactions/s update_mapping=read-then-update' "${log}"
-    # These are input counts computed before timing, not hot-loop counters.
-    grep -Eq '^   rmw: [1-9][0-9]*$' "${log}"
-    grep -qx 'update: 0' "${log}"
-  done
 fi
 digest_rows="$(grep -h 'xindex-state-validation ' "${RESULT_DIR}"/logs/*.log |
   sed -n 's/.* sampled_keys=4096 successful_reads=4096 failed_reads=0 digest=\([^ ]*\).*/\1/p' |

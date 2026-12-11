@@ -7,7 +7,7 @@ import runpy
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-helpers = runpy.run_path(str(ROOT / "scripts/run-btree-coherence.py"))
+helpers = runpy.run_path(str(ROOT / "scripts/run-micro.py"))
 
 
 def main():
@@ -22,9 +22,10 @@ def main():
             env.update(ARBITER_HEAP_BACKEND="arena", ARBITER_TARGET_NODE=str(args.node),
                        ARBITER_ARENA_STRICT="1")
         for read_pct in (0, 50, 100):
+            # Synchronization checks need no large read-only ballast allocation.
             result = subprocess.run([str(binary), "--victims", "16", "--table-size", "1",
                                      "--duration", "1", "--noise", "2", "--mode", "combined",
-                                     "--read-pct", str(read_pct)], env=env,
+                                     "--ballast-mb", "0", "--read-pct", str(read_pct)], env=env,
                                     capture_output=True, text=True, check=True, timeout=30)
             check = helpers["fields"](helpers["output_line"](result.stdout, "validation: "))
             count = helpers["fields"](helpers["output_line"](result.stdout, "result: "))

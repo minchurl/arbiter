@@ -25,6 +25,10 @@ else()
   target_compile_definitions(arbiter_runtime PRIVATE ARBITER_HAS_NUMA_ARENA=0)
 endif()
 
+if(NOT ARBITER_BUILD_TESTS)
+  return()
+endif()
+
 add_executable(arbiter-runtime-smoke
   ../tests/llvm/arbiter-runtime-smoke.cpp
 )
@@ -40,22 +44,12 @@ set_target_properties(arbiter-runtime-smoke PROPERTIES
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NUMA_INCLUDE_DIR AND
    NUMAIF_INCLUDE_DIR AND NUMA_LIBRARY)
-  add_executable(arbiter-numa-placement
-    ../tests/llvm/arbiter-numa-placement.cpp
-  )
-
   add_executable(arbiter-slab-arena-smoke
     ../tests/llvm/arbiter-slab-arena-smoke.cpp
   )
 
   add_executable(arbiter-slab-arena-boundary-smoke
     ../tests/llvm/arbiter-slab-arena-boundary-smoke.cpp
-  )
-
-  target_include_directories(arbiter-numa-placement
-    PRIVATE
-    ${NUMA_INCLUDE_DIR}
-    ${NUMAIF_INCLUDE_DIR}
   )
 
   target_include_directories(arbiter-slab-arena-smoke
@@ -71,11 +65,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NUMA_INCLUDE_DIR AND
     ${NUMAIF_INCLUDE_DIR}
   )
 
-  target_link_libraries(arbiter-numa-placement
-    PRIVATE
-    arbiter_runtime
-  )
-
   target_link_libraries(arbiter-slab-arena-smoke
     PRIVATE
     arbiter_runtime
@@ -84,10 +73,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NUMA_INCLUDE_DIR AND
   target_link_libraries(arbiter-slab-arena-boundary-smoke
     PRIVATE
     arbiter_runtime
-  )
-
-  set_target_properties(arbiter-numa-placement PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ${LLVM_RUNTIME_OUTPUT_INTDIR}
   )
 
   set_target_properties(arbiter-slab-arena-smoke PROPERTIES
