@@ -4,11 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODE="${1:-local}"
 ARBITER_BIN="${ARBITER_XINDEX_BIN:-${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_bench-arbiter}"
-DEFAULT_NATIVE_BIN="${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_bench-native"
-if [[ ! -x "${DEFAULT_NATIVE_BIN}" ]]; then
-  DEFAULT_NATIVE_BIN="${ROOT_DIR}/benchmark/xindex/XIndex-H/build/ycsb_bench"
-fi
-NATIVE_BIN="${NATIVE_XINDEX_BIN:-${DEFAULT_NATIVE_BIN}}"
+NATIVE_BIN="${NATIVE_XINDEX_BIN:-${ROOT_DIR}/build/arbiter-bench/xindex/ycsb_bench-native}"
 FG="${XINDEX_FG:-22}"
 BG="${XINDEX_BG:-1}"
 ITERATION="${XINDEX_ITERATION:-1}"
