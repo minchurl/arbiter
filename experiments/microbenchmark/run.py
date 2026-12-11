@@ -103,8 +103,12 @@ def validate(log, config, percent, build):
         assert (int(layout['entry_bytes']), int(layout['epoch_store'])) == expected_layout
         assert int(layout['table_alignment']) == 0
         assert single(log, 'validation: ')['status'] == 'ok'
-    assert int(workload['victims']) == config['workers'] and workload['mode'] == 'none'
-    assert workload['noise'].startswith('0(') and workload['duration'] == f"{config['duration']}s"
+    mode, noise = config.get('mode', 'none'), config.get('noise', 0)
+    n_maint = noise if mode in ('maint', 'combined') else 0
+    n_spin = noise if mode == 'spin' else int(mode == 'combined')
+    assert int(workload['victims']) == config['workers'] and workload['mode'] == mode
+    assert workload['noise'] == f'{n_maint + n_spin}(maint={n_maint},spin={n_spin})'
+    assert workload['duration'] == f"{config['duration']}s"
     assert int(sizes['table_size']) == config['entries'] and sizes['ballast'] == f"{config['ballast_mib']}MB"
     assert int(sizes['read_pct']) == config['read_percent']
     measured = dict(operations=ops, seconds=seconds, mops=ops / seconds / 1e6)
@@ -165,7 +169,8 @@ def command_for(binary, config, percent):
     command = ['systemd-run', '--user', '--scope', '--quiet', '-p', 'MemoryMax=64G', '-p', 'MemorySwapMax=0', '--',
                'timeout', '--kill-after=10', str(max(180, config['duration'] + 120)),
                'numactl', '--cpunodebind=' + str(config['cpu_node']), '--membind=' + str(config['local_node']),
-               str(binary), '--victims', str(config['workers']), '--noise', '0', '--mode', 'none',
+               str(binary), '--victims', str(config['workers']), '--noise', str(config.get('noise', 0)),
+               '--mode', config.get('mode', 'none'),
                '--duration', str(config['duration']), '--table-size', str(config['entries']),
                '--ballast-mb', str(config['ballast_mib']), '--read-pct', str(config['read_percent'])]
     environment = {'ARBITER_ARENA_REPORT': '1'} if config['variant'].endswith('_cxl') else {}
@@ -182,18 +187,23 @@ def command_for(binary, config, percent):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl'])
+    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl'], nargs='?', default='modified_cxl')
     p.add_argument('--percent', type=int, nargs='+', help='*_cxl: 0 10 ... 100; ordinary versions: 0 only')
     p.add_argument('--rounds', type=int, default=1, help='Attempts per percentage; no automatic retries')
     p.add_argument('--duration', type=int, default=30, help='Timed seconds per attempt')
     p.add_argument('--entries', type=int, default=16)
     p.add_argument('--workers', type=int, default=32)
+    p.add_argument('--mode', type=str.lower, choices=['none', 'spin', 'maint', 'combined'], default='none')
+    p.add_argument('--noise', type=int, default=2, help='Noise threads; none uses 0; combined uses N maintenance threads plus 1 spin thread')
     p.add_argument('--ballast-mib', type=int, default=8192)
     p.add_argument('--read-percent', type=int, default=50)
     p.add_argument('--cpu-node', type=int, default=0)
     p.add_argument('--local-node', type=int, default=0)
     p.add_argument('--cxl-node', type=int, default=2)
-    p.add_argument('--table-node', type=int, help='*_cxl: cxl-node; ordinary versions: local-node')
+    table = p.add_mutually_exclusive_group()
+    table.add_argument('--table-placement', choices=['dram', 'cxl'],
+                       help='Place the entire table independently of --percent (ballast only); default: cxl for *_cxl, dram otherwise')
+    table.add_argument('--table-node', type=int, help='Explicit table NUMA node; alternative to --table-placement')
     p.add_argument('--stripe-pages', type=int, help='*_cxl: 512; 0 selects historical page interleave')
     p.add_argument('--quiet-seconds', type=int, default=5)
     p.add_argument('--max-foreign-cpu-cores', type=float, default=1.0)
@@ -201,9 +211,17 @@ def main():
     p.add_argument('--output', type=Path, help='New JSON file; default: build/runs/<variant>-<timestamp>.json')
     p.add_argument('--dry-run', action='store_true', help='Print commands without running benchmarks or writing results')
     args = p.parse_args()
+    if not 0 <= args.noise <= 256:
+        p.error('noise must be 0..256')
+    if args.mode == 'none':
+        args.noise = 0
     cxl = args.variant.endswith('_cxl')
     if args.table_node is None:
-        args.table_node = args.cxl_node if cxl else args.local_node
+        if args.table_placement is None:
+            args.table_placement = 'cxl' if cxl else 'dram'
+        args.table_node = args.cxl_node if args.table_placement == 'cxl' else args.local_node
+    else:
+        args.table_placement = 'cxl' if args.table_node == args.cxl_node else 'dram'
     if args.stripe_pages is None:
         args.stripe_pages = 512 if cxl else 0
     config = {k: v for k, v in vars(args).items() if k not in ('build_dir', 'output', 'dry_run')}
@@ -252,6 +270,7 @@ def main():
         f.write(json.dumps(data, indent=2) + '\n')
     env = {k: v for k, v in os.environ.items() if not k.startswith(('ARBITER_', 'MICRO_', 'XINDEX_', 'MALLOC_CONF'))}
     print('Results:', out, flush=True)
+    print(f'Table: {args.table_placement.upper()} (node {args.table_node}); --percent controls ballast only.', flush=True)
     for round_id in range(1, args.rounds + 1):
         for percent in (percentages if round_id % 2 else list(reversed(percentages))):
             wait_quiet(args.quiet_seconds, args.max_foreign_cpu_cores)

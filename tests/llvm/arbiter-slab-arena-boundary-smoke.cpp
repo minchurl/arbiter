@@ -27,6 +27,73 @@ struct StaticCleanup {
     arbiter_free_maybe(ordinary);
   }
 } cleanup;
+
+int checkPlacement(int target) {
+  const char *rawLocal = std::getenv("ARBITER_TEST_LOCAL_NODE");
+  if (!rawLocal)
+    return 2;
+  const int local = std::atoi(rawLocal);
+  const char *stripe = std::getenv("ARBITER_PLACEMENT_STRIPE_PAGES");
+  const bool weighted = stripe && std::atoi(stripe) != 0;
+  auto rejected = [&](uint32_t site, int node, unsigned percent, int error) {
+    errno = 0;
+    return arbiter_set_site_placement(site, node, percent, UINT64_MAX) == -1 &&
+           errno == error;
+  };
+  if (!rejected(65536, local, 0, EINVAL) ||
+      !rejected(300, -1, 0, EINVAL) ||
+      !rejected(300, local, 101, EINVAL) ||
+      (!weighted && !rejected(300, local, 25, EINVAL)))
+    return 1;
+
+  const size_t page = sysconf(_SC_PAGESIZE), bytes = 8 * 1024 * 1024;
+  struct Case { unsigned percent; uint64_t cap; int local; };
+  std::vector<Case> cases = {{0, UINT64_MAX, local}, {50, UINT64_MAX, local},
+                            {100, UINT64_MAX, local}, {100, 0, local},
+                            {100, page, local}, {50, 0, target}};
+  if (weighted)
+    cases.push_back({25, UINT64_MAX, local});
+  uint32_t site = 300;
+  for (const auto &test : cases) {
+    if (arbiter_set_site_placement(site, test.local, test.percent, test.cap) ||
+        !rejected(site, local, 0, EBUSY))
+      return 1;
+    void *ptr = arbiter_alloc_site(bytes, page, site++, 0);
+    if (!ptr)
+      return 1;
+    std::memset(ptr, 1, bytes);
+    std::vector<void *> pages(bytes / page);
+    std::vector<int> nodes(pages.size());
+    for (size_t i = 0; i < pages.size(); ++i)
+      pages[i] = static_cast<char *>(ptr) + i * page;
+    if (move_pages(0, pages.size(), pages.data(), nullptr, nodes.data(), 0))
+      return 1;
+    size_t onTarget = 0;
+    for (int node : nodes) {
+      if (node != local && node != target)
+        return 1;
+      onTarget += node == target;
+    }
+    if (test.local == target) {
+      if (onTarget != pages.size()) return 1;
+    } else if (test.cap != UINT64_MAX) {
+      // The cap includes allocator metadata, so payload may receive less.
+      if (onTarget > test.cap / page) return 1;
+    } else {
+      const size_t expected = pages.size() * test.percent / 100;
+      const size_t tolerance = test.percent == 0 || test.percent == 100 ? 0 : 1;
+      if (onTarget + tolerance < expected || onTarget > expected + tolerance)
+        return 1;
+    }
+    arbiter_free_maybe(ptr);
+  }
+  void *unplanned = arbiter_alloc_site(64, 64, site, 0);
+  if (!unplanned || !rejected(site, local, 0, EBUSY))
+    return 1;
+  arbiter_free_maybe(unplanned);
+  std::puts("arbiter-placement: ratios, caps, same-node and configuration guards passed");
+  return 0;
+}
 } // namespace
 
 // Fault injection: strict placement must fail if the kernel rejects mbind.
@@ -53,6 +120,8 @@ int main(int argc, char **argv) {
   if (!target)
     return 2;
   int node = std::atoi(target);
+  if (argc == 2 && std::strcmp(argv[1], "--placement") == 0)
+    return checkPlacement(node);
   if (argc == 2 && std::strcmp(argv[1], "--fail-bind") == 0) {
     failBind = true;
     void *ptr = arbiter_alloc_site(96, 64, 200, 0);

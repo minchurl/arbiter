@@ -13,7 +13,7 @@ BASE = Path(__file__).resolve().parent
 ROOT = BASE.parents[1]
 PRISTINE_SHA256 = '66416e4a4665d46ac7a1c75305979627c9c354f04e08d050aeb03652b5653072'
 ALLOCATION_EDITS = {
-    '#include <atomic>': '#include "support.h"\n#include <atomic>',
+    '#include <atomic>': '#include "experiment.h"\n#include <atomic>',
     'g_table = new Entry[g_table_size]();': 'g_table = new (micro_new_site(g_table_size * sizeof(Entry), 4)) Entry[g_table_size]();',
     'g_ballast = new uint64_t[g_ballast_elems];': 'g_ballast = new (micro_new_site(g_ballast_elems * sizeof(uint64_t), 5)) uint64_t[g_ballast_elems];',
     'delete[] g_table;': 'micro_delete_array(g_table);',
@@ -59,7 +59,7 @@ def worker_assembly(binary):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl', 'all'], nargs='?', default='all')
+    p.add_argument('variant', choices=['original', 'original_cxl', 'modified', 'modified_cxl', 'all'], nargs='?', default='modified_cxl')
     p.add_argument('--cxx', default=os.getenv('CXX'))
     p.add_argument('--out', type=Path, default=BASE / 'build')
     args = p.parse_args()
@@ -80,33 +80,40 @@ def main():
     if str(bundled) == cxx:
         gcc = subprocess.check_output(['gcc', '-print-libgcc-file-name'], text=True).strip()
         common.append('--gcc-install-dir=' + str(Path(gcc).parent))
-    includes = ['-I' + str(BASE)]
-    support_commands, objects = {}, {}
+    includes = ['-I' + str(BASE), '-I' + str(ROOT / 'runtime/include')]
+    runtime_commands, runtime_sources = [], []
+    runtime_library = out / 'libarbiter_runtime.a'
     if any(variant.endswith('_cxl') for variant in variants):
-        # Same translation-unit boundaries and flags as the former support/ tree.
-        for part, optimization in [('arena', '-O3'), ('api', '-O3'), ('placement', '-O2'), ('allocation', '-O2')]:
-            obj = out / ('cxl_' + part + '.o')
-            flags = ['-DNDEBUG', '-fPIC', '-DARBITER_HAS_NUMA_ARENA=1'] if optimization == '-O3' else ['-g', '-gdwarf-4']
-            command = [*common, optimization, *flags, *includes, '-x', 'c++',
-                       '-DCXL_' + part.upper() + '_IMPLEMENTATION=1',
-                       '-c', str(BASE / 'support.h'), '-o', str(obj)]
+        # Compile the actual Arbiter runtime sources, never a private copy.
+        objects = []
+        for name in ['arbiter_runtime_site', 'arbiter_jemalloc_arena']:
+            source = ROOT / 'runtime/src' / (name + '.cpp')
+            obj = out / (name + '.o')
+            command = [*common, '-O3', '-DNDEBUG', '-fPIC', '-DARBITER_HAS_NUMA_ARENA=1',
+                       *includes, '-c', str(source), '-o', str(obj)]
             subprocess.run(command, env=env, check=True)
-            support_commands[part] = command
-            objects[part] = str(obj)
+            runtime_commands.append(command)
+            runtime_sources.append(source)
+            objects.append(str(obj))
+        command = ['ar', 'rcs', str(runtime_library), *objects]
+        subprocess.run(command, check=True)
+        runtime_commands.append(command)
+        runtime_sources.append(ROOT / 'runtime/src/arbiter_jemalloc_arena.h')
     for variant in variants:
         family = variant.removesuffix('_cxl')
         cxl = variant.endswith('_cxl')
         source = BASE / (variant + '.cpp')
-        sources = [source] + ([BASE / 'support.h'] if variant != 'original' else [])
+        sources = [source] + ([BASE / 'experiment.h', ROOT / 'runtime/include/arbiter_runtime_site.h'] if variant != 'original' else [])
+        if cxl:
+            sources += runtime_sources
         defines = ['-DARBITER_MICRO_ENTRY_BYTES=64', '-DARBITER_MICRO_EPOCH_STORE=1'] if family == 'modified' else []
-        parts = (['placement'] + (['allocation'] if family == 'original' else []) + ['api', 'arena']) if cxl else []
         binary = out / variant
         command = [*common, '-O2', '-g', '-gdwarf-4', *defines, *includes, str(source),
-                   *[objects[part] for part in parts], '-Wl,--no-as-needed', '-ljemalloc', '-lnuma', '-o', str(binary)]
+                   *([str(runtime_library)] if cxl else []), '-Wl,--no-as-needed', '-ljemalloc', '-lnuma', '-o', str(binary)]
         subprocess.run(command, env=env, check=True)
         manifest = dict(variant=variant, family=family, cxl=cxl, compiler=version,
-                        commands=[*[support_commands[part] for part in parts], command],
-                        source_hashes={str(path.relative_to(BASE)): sha(path) for path in sources},
+                        commands=[*(runtime_commands if cxl else []), command],
+                        source_hashes={os.path.relpath(path, BASE): sha(path) for path in sources},
                         entry_bytes=32 if family == 'original' else 64,
                         epoch_store=0 if family == 'original' else 1,
                         allocation_only_diff=variant == 'original_cxl', binary_sha256=sha(binary),
