@@ -1,40 +1,16 @@
 --- original/coherence_noise.cpp
 +++ modified/coherence_noise.cpp
-@@ -12,6 +12,7 @@
- //   maint    - periodic full table scan + rcu_barrier + sleep(1)
- //   combined - spin master + maint workers simultaneously
- 
+@@ -14,0 +15 @@
 +#include "allocation.h"
- #include <atomic>
- #include <chrono>
- #include <cstdint>
-@@ -98,7 +99,7 @@
- // ---- initialization ----
- static void init_table(const Config& cfg) {
-     g_table_size = cfg.table_size;
+@@ -101 +102 @@
 -    g_table = new Entry[g_table_size]();
 +    g_table = new (micro_new_site(g_table_size * sizeof(Entry), 4)) Entry[g_table_size]();
- 
-     Xorshift64 rng(0xDEADBEEFULL);
-     for (size_t i = 0; i < g_table_size; ++i) {
-@@ -111,7 +112,7 @@
-     // Allocate ballast region and touch every page to ensure RSS.
-     if (cfg.ballast_mb > 0) {
-         g_ballast_elems = (cfg.ballast_mb << 20) / sizeof(uint64_t);
+@@ -114 +115 @@
 -        g_ballast = new uint64_t[g_ballast_elems];
 +        g_ballast = new (micro_new_site(g_ballast_elems * sizeof(uint64_t), 5)) uint64_t[g_ballast_elems];
-         for (size_t i = 0; i < g_ballast_elems; ++i) {
-             g_ballast[i] = rng.next();
-         }
-@@ -119,9 +120,9 @@
- }
- 
- static void free_table() {
+@@ -122 +123 @@
 -    delete[] g_table;
 +    micro_delete_array(g_table);
-     g_table = nullptr;
+@@ -124 +125 @@
 -    delete[] g_ballast;
 +    micro_delete_array(g_ballast);
-     g_ballast = nullptr;
- }
- 
